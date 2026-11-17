@@ -21,9 +21,16 @@ pub fn run_cli(args: &CommonArgs) -> Result<()> {
             path.display()
         );
     }
+    let mut options = UiOptions::default();
+    if let Some(protocol) = args.image_protocol {
+        options = options.with_image_protocol(protocol);
+    }
+    if let Some(cell_size) = args.image_cell_size {
+        options = options.with_image_cell_size(cell_size);
+    }
     lifecycle::run(
         prepare_session(args)?,
-        FrontendOptions::Tui(UiOptions::default()),
+        FrontendOptions::Tui(options),
         args.timeout,
     )
 }
