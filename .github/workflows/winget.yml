@@ -8,6 +8,7 @@ on:
       - "tests/packaging/**"
       - "packaging/winget/**"
       - "scripts/winget.py"
+      - "scripts/validate-winget.py"
       - "scripts/sync-package-manifests.py"
   workflow_call:
     inputs:
@@ -56,28 +57,33 @@ jobs:
           python -B -m unittest discover -s tests/packaging
           python -B scripts/sync-package-manifests.py --winget-only --check
 
-      - name: Validate the manifest with WinGet
+      - name: Fetch the Microsoft WinGet validation tools
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'winget-utils.zip'
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.windowspackagemanager.utils/1.29.380/microsoft.windowspackagemanager.utils.1.29.380.nupkg' -OutFile $package
+          if ((Get-FileHash $package -Algorithm SHA256).Hash -ne 'a6c67bd8fe35afcecffa123b2080b3172e10a5bc15b01413e963d32ddf10c649') {
+            throw 'Microsoft.WindowsPackageManager.Utils checksum mismatch'
+          }
+          Expand-Archive $package (Join-Path $env:RUNNER_TEMP 'winget-utils')
+
+      - name: Check Microsoft manifest schemas
         shell: pwsh
         env:
-          MANIFEST_DIR: ${{ steps.package.outputs.directory }}
+          MANIFEST_DIR: ${{ steps.package.outputs.directory || 'packaging/winget' }}
         run: |
-          $installed = if (Get-Command winget -ErrorAction SilentlyContinue) {
-            (winget --version).Trim().TrimStart('v')
-          }
-          Write-Output "Preinstalled WinGet version: $installed"
-          if (!$installed -or [version](($installed -split '-')[0]) -lt [version]'1.12.0') {
-            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
-            Repair-WinGetPackageManager -AllUsers -Latest
-          }
-          winget --version
-          $directories = if ($env:MANIFEST_DIR) { $env:MANIFEST_DIR } else {
-            Get-ChildItem packaging/winget -Recurse -Filter '*.yaml' | Select-Object -ExpandProperty DirectoryName -Unique
-          }
-          if (!$directories) { throw 'No WinGet manifests found' }
-          foreach ($directory in $directories) {
-            winget validate --manifest $directory --disable-interactivity
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          python -m pip install PyYAML==6.0.4 jsonschema==4.26.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/validate-winget.py schema "$env:RUNNER_TEMP/winget-utils" $env:MANIFEST_DIR
+          exit $LASTEXITCODE
+
+      - name: Validate with the native WinGet library
+        shell: pwsh
+        env:
+          MANIFEST_DIR: ${{ steps.package.outputs.directory || 'packaging/winget' }}
+        run: |
+          python scripts/validate-winget.py native "$env:RUNNER_TEMP/winget-utils" $env:MANIFEST_DIR
+          exit $LASTEXITCODE
 
       - name: Check for an existing community submission
         id: community

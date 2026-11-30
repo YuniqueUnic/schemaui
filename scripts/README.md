@@ -86,10 +86,11 @@ python3 scripts/sync-package-manifests.py --tag schemaui-cli-v0.4.1 --check
 
 #### WinGet 社区提交
 
-发布流程同步清单后，**WinGet community manifest** 工作流在 Windows 上运行
-`winget validate`。要让它为尚未收录的版本向 `microsoft/winget-pkgs` 提交
-PR，在仓库 Actions secrets 中设置 `WINGET_TOKEN`。使用提交者账号的 classic
-PAT，权限为 `public_repo`。已有同版本的清单或待审 PR 时，工作流跳过提交。
+发布流程同步清单后，**WinGet community manifest** 工作流在 Windows
+上依次运行微软的 JSON Schema 校验和 WinGet 原生校验器。要让它为尚未收录的版本向
+`microsoft/winget-pkgs` 提交 PR，在仓库 Actions secrets 中设置
+`WINGET_TOKEN`。使用提交者账号的 classic PAT，权限为
+`public_repo`。已有同版本的清单或待审 PR 时，工作流跳过提交。
 [WingetCreate 令牌说明](https://github.com/microsoft/winget-create/blob/main/doc/token.md)
 
 首次提交或重试已发布版本时，在 Actions 选择 **WinGet community manifest**，从
