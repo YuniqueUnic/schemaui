@@ -79,9 +79,23 @@ python3 scripts/sync-package-manifests.py --tag schemaui-cli-v0.4.1
 python3 scripts/sync-package-manifests.py --tag schemaui-cli-v0.4.1 --check
 ```
 
-- 默认读取 `schemaui-cli/Cargo.toml` 的版本
+- 传入 CLI 发布标签时，从标签读取版本。省略标签和版本时使用
+  `schemaui-cli/Cargo.toml`。
 - `--check` 只校验是否同步，不改文件
 - 使用 `GITHUB_TOKEN` / `GH_TOKEN` 可提升 GitHub API 额度
+
+#### WinGet 社区提交
+
+发布流程同步清单后，**WinGet community manifest** 工作流在 Windows 上运行
+`winget validate`。要让它为尚未收录的版本向 `microsoft/winget-pkgs` 提交
+PR，在仓库 Actions secrets 中设置 `WINGET_TOKEN`。使用提交者账号的 classic
+PAT，权限为 `public_repo`。已有同版本的清单或待审 PR 时，工作流跳过提交。
+[WingetCreate 令牌说明](https://github.com/microsoft/winget-create/blob/main/doc/token.md)
+
+首次提交或重试已发布版本时，在 Actions 选择 **WinGet community manifest**，从
+`main` 运行，填入完整标签（例如 `schemaui-cli-v0.9.4`）。没有配置密钥时，
+工作流校验并保留清单。Microsoft 审核并收录后，用户才能从社区源安装。
+[社区审查流程](https://learn.microsoft.com/windows/package-manager/package/winget-validation)
 
 #### sync-install-docs.py
 

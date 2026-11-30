@@ -81,13 +81,16 @@
     {
       "id": "winget-manifests",
       "title": {
-        "en": "winget manifests",
-        "zh": "winget manifests"
+        "en": "WinGet",
+        "zh": "WinGet"
       },
       "summary": {
-        "en": "Use the versioned manifests in `packaging/winget` with `winget install --manifest <dir>`, or submit them upstream to the community repository.",
-        "zh": "使用 `packaging/winget` 中的 versioned manifests 配合 `winget install --manifest <dir>` 安装，或将其提交到社区仓库。"
-      }
+        "en": "After the community repository accepts a release, install it by package ID. For a version still under review, enable local manifests once in an administrator shell with `winget settings --enable LocalManifestFiles`, then use `winget install --manifest <dir>` with its version directory from `packaging/winget`.",
+        "zh": "社区仓库收录版本后，可以按包 ID 安装。安装待审核的版本时，先在管理员终端运行一次 `winget settings --enable LocalManifestFiles`，再对 `packaging/winget` 中对应版本的目录运行 `winget install --manifest <dir>`。"
+      },
+      "commands": [
+        "winget install --id YuniqueUnic.schemaui-cli --exact --source winget"
+      ]
     }
   ]
 }

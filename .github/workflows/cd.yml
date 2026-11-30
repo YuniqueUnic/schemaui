@@ -187,7 +187,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if git diff --quiet -- Formula packaging; then
+          git add Formula packaging
+          if git diff --cached --quiet -- Formula packaging; then
             echo "Package manager manifests already up to date."
             exit 0
           fi
@@ -196,7 +197,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
-          git add Formula packaging
           git commit -m "chore: sync package manager manifests for ${RELEASE_TAG}"
           git push origin "${{ github.event.repository.default_branch }}"
 
@@ -259,7 +259,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if git diff --quiet -- Formula packaging; then
+          git add Formula packaging
+          if git diff --cached --quiet -- Formula packaging; then
             echo "Package manager manifests already up to date."
             exit 0
           fi
@@ -268,9 +269,19 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
-          git add Formula packaging
           git commit -m "chore: sync package manager manifests for ${RELEASE_TAG}"
           git push origin "${{ github.event.repository.default_branch }}"
+
+  submit-winget:
+    needs: [sync-package-manifests, sync-package-manifests-manual]
+    if: ${{ !cancelled() && (needs.sync-package-manifests.result == 'success' || needs.sync-package-manifests-manual.result == 'success') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/winget.yml
+    with:
+      release_tag: ${{ github.event.release.tag_name || inputs.release_tag }}
+    secrets:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
   # a2ui-ask's installer falls back to the Gitee mirror when github.com is
   # unreachable, so the mirror has to carry the same binaries. This needs
