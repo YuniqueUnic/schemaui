@@ -113,6 +113,10 @@ impl App {
             return Ok(());
         }
 
+        self.with_form_visibility(|app| app.dispatch_key(key))
+    }
+
+    fn dispatch_key(&mut self, key: KeyEvent) -> Result<()> {
         let action = self.input_router.classify(&key);
         match action {
             KeyAction::Leave => {
@@ -130,7 +134,7 @@ impl App {
                 self.handle_help_overlay_key(&key);
                 return Ok(());
             }
-            Modal::Content(_) => {
+            Modal::Content { .. } => {
                 self.handle_content_viewer_key(&key);
                 return Ok(());
             }

@@ -51,7 +51,7 @@ pub(super) fn open_overlay(app: &mut App) {
 
 pub(super) fn screen(app: &mut App, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    app.poll_content(ratatui::layout::Rect::new(0, 0, width, height));
+    app.prepare_frame(ratatui::layout::Rect::new(0, 0, width, height));
     terminal.draw(|frame| app.draw(frame)).unwrap();
     terminal
         .backend()

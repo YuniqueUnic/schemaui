@@ -4,14 +4,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{rich, ui_ast::RichContent};
+use crate::rich::{DiagramTheme, FigureRenderer};
 
 use super::raster::{RasterInput, RasterOutput, Rasterizer};
 
 pub(super) const IMAGE_FRAME_INTERVAL: Duration = Duration::from_millis(33);
 
 pub(super) enum ImageWork {
-    Prepare(Arc<RichContent>),
+    Prepare(FigureRenderer, Arc<str>),
     Render(RasterInput),
 }
 
@@ -167,14 +167,10 @@ fn run(shared: Arc<Shared>) {
         };
         next_frame = Instant::now() + IMAGE_FRAME_INTERVAL;
         let result = match request.input {
-            ImageWork::Prepare(content) => {
-                rich::render_for(&content, Some(rich::DiagramTheme::Light))
-                    .ok_or_else(|| {
-                        format!("{} preview is unavailable in this build", content.kind())
-                    })
-                    .and_then(|asset| rasterizer.prepare(asset, &current))
-                    .map(|size| size.map(|(width, height)| ImageResult::Prepared(width, height)))
-            }
+            ImageWork::Prepare(renderer, source) => renderer
+                .render(&source, DiagramTheme::Light)
+                .and_then(|asset| rasterizer.prepare(asset, &current))
+                .map(|size| size.map(|(width, height)| ImageResult::Prepared(width, height))),
             ImageWork::Render(input) => rasterizer
                 .render(input, &current)
                 .map(|output| output.map(ImageResult::Rendered)),

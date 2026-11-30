@@ -8,6 +8,8 @@ use crate::{
     ui_ast::RichContent,
 };
 
+use super::{PreviewReason, ViewerLayer};
+
 pub(crate) struct ContentRenderer;
 
 impl ContentRenderer {
@@ -15,12 +17,14 @@ impl ContentRenderer {
         Self
     }
 
-    pub(super) fn open(&mut self, _: &RichContent) -> Result<ImagePreview, String> {
-        Err("Image preview requires the native `tui-images` feature; showing source.".into())
+    pub(super) fn open(&mut self, _: &RichContent) -> Result<ImagePreview, PreviewReason> {
+        Err(PreviewReason::Unsupported(
+            "Image preview requires the native `tui-images` feature; showing source.".into(),
+        ))
     }
 }
 
-pub(super) enum ImagePreview {}
+pub(crate) enum ImagePreview {}
 
 impl ImagePreview {
     pub fn navigate(&mut self, _: KeyAction) {
@@ -41,7 +45,7 @@ impl ImagePreview {
     pub fn description(&self) -> String {
         match *self {}
     }
-    pub fn poll(&mut self, _: Rect, _: Rect) -> Result<(), String> {
+    pub fn poll(&mut self, _: Rect, _: Rect, _: ViewerLayer) -> Result<(), String> {
         match *self {}
     }
     pub fn draw(&self, _: &mut Frame<'_>, _: Rect) {

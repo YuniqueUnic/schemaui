@@ -16,7 +16,7 @@
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
-use super::asset::{RenderedSvg, RichAsset};
+use super::asset::RenderedSvg;
 
 /// Elements a figure is allowed to be built from.
 const ALLOWED_ELEMENTS: &[&str] = &[
@@ -120,13 +120,6 @@ const ALLOWED_ATTRIBUTES: &[&str] = &[
     "letter-spacing",
     "word-spacing",
 ];
-
-pub(super) fn svg_asset(source: &str) -> RichAsset {
-    match sanitize(source) {
-        Ok(svg) => RichAsset::Svg { svg },
-        Err(message) => RichAsset::Failed { message },
-    }
-}
 
 /// Rebuild `source` keeping only whitelisted elements and attributes, and
 /// lift the intrinsic size off the root element.

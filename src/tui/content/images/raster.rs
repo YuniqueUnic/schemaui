@@ -5,7 +5,7 @@ use ratatui::layout::Size;
 use ratatui_image::protocol::{Protocol, iterm2::Iterm2, kitty::Kitty, sixel::Sixel};
 use resvg::{tiny_skia, usvg};
 
-use crate::{rich::RichAsset, tui::app::options::ImageCellSize};
+use crate::{rich::RenderedSvg, tui::app::options::ImageCellSize};
 
 use super::{
     GraphicsOutput, NativeProtocol,
@@ -67,10 +67,10 @@ pub(super) struct Rasterizer {
 impl Rasterizer {
     pub fn prepare(
         &mut self,
-        asset: RichAsset,
+        svg: RenderedSvg,
         current: &impl Fn() -> bool,
     ) -> Result<Option<(f32, f32)>, String> {
-        self.source = self.parse(asset, current)?;
+        self.source = self.parse(svg, current)?;
         Ok(self.source.as_ref().map(RasterSource::pixel_size))
     }
 
@@ -149,14 +149,9 @@ impl Rasterizer {
 
     fn parse(
         &mut self,
-        asset: RichAsset,
+        svg: RenderedSvg,
         current: &impl Fn() -> bool,
     ) -> Result<Option<RasterSource>, String> {
-        let svg = match asset {
-            RichAsset::Svg { svg } | RichAsset::Diagram { light: svg, .. } => svg,
-            RichAsset::Failed { message } => return Err(message),
-            RichAsset::Html { .. } => return Err("Markdown is displayed as source".into()),
-        };
         if !current() {
             return Ok(None);
         }

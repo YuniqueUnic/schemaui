@@ -29,6 +29,7 @@ pub struct RootSectionState {
 #[derive(Debug, Clone)]
 pub struct FormState {
     pub roots: Vec<RootSectionState>,
+    pub(super) visibility_cache: Option<std::sync::OnceLock<super::visibility::VisibilityIndex>>,
     ui: UiStores,
     layout_nav: Option<LayoutNavModel>,
     document: Option<Value>,
@@ -81,6 +82,7 @@ impl FormState {
     pub(crate) fn from_roots(roots: Vec<RootSectionState>) -> Self {
         let mut state = Self {
             roots,
+            visibility_cache: None,
             ui: UiStores::new(),
             layout_nav: None,
             document: None,
@@ -141,6 +143,7 @@ impl FormState {
     }
 
     pub fn field_mut_by_pointer(&mut self, pointer: &str) -> Option<&mut FieldState> {
+        self.invalidate_visibility();
         for section in self.iter_sections_mut() {
             for field in &mut section.fields {
                 if field.schema.pointer == pointer {

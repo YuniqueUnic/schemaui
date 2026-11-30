@@ -8,7 +8,7 @@ use crate::{
 };
 use crossterm::event::KeyEvent;
 
-use super::{App, ContentModal, KeymapContext, Modal, PopupOwner};
+use super::{App, KeymapContext, Modal, PopupOwner};
 
 impl App {
     pub(super) fn open_content_viewer(&mut self) {
@@ -39,18 +39,12 @@ impl App {
             .keymap_store
             .help_text(KeymapContext::Content)
             .unwrap_or_default();
-        let popup = match std::mem::take(&mut self.modal) {
-            Modal::Popup(popup) => Some(popup),
-            _ => None,
-        };
-        self.modal = Modal::Content(Box::new(ContentModal {
-            viewer: ContentViewer::new(items, help, &mut self.content_renderer),
-            popup,
-        }));
+        self.modal
+            .show_content(ContentViewer::new(items, help, &mut self.content_renderer));
     }
 
     pub(super) fn handle_content_viewer_key(&mut self, key: &KeyEvent) {
-        let Modal::Content(content) = &mut self.modal else {
+        let Modal::Content { viewer, .. } = &mut self.modal else {
             return;
         };
         match self
@@ -58,14 +52,10 @@ impl App {
             .classify_for_contexts(key, &[KeymapContext::Content])
         {
             KeyAction::ShowHelp => self.toggle_help_overlay(),
-            KeyAction::ContentClose => {
-                self.modal = content.popup.take().map(Modal::Popup).unwrap_or_default()
-            }
-            KeyAction::ContentToggleSource => {
-                content.viewer.toggle_source(&mut self.content_renderer)
-            }
-            KeyAction::ContentStep(delta) => content.viewer.step(delta, &mut self.content_renderer),
-            action => content.viewer.navigate(action),
+            KeyAction::ContentClose => self.modal.close(),
+            KeyAction::ContentToggleSource => viewer.toggle_source(&mut self.content_renderer),
+            KeyAction::ContentStep(delta) => viewer.step(delta, &mut self.content_renderer),
+            action => viewer.navigate(action),
         }
     }
 }

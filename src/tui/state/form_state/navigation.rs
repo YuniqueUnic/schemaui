@@ -70,6 +70,12 @@ impl FormState {
 
     pub fn active_section_mut(&mut self) -> Option<(&mut SectionState, usize)> {
         self.normalize_focus();
+        self.invalidate_visibility();
+        self.selected_section_mut()
+    }
+
+    // Drawing only changes scroll_offset. Field edits use active_section_mut.
+    pub(crate) fn selected_section_mut(&mut self) -> Option<(&mut SectionState, usize)> {
         let root_index = self.root_index();
         let section_index = self.section_index();
         let field_index = self.field_index();
@@ -82,14 +88,18 @@ impl FormState {
     pub fn focused_field_mut(&mut self) -> Option<&mut FieldState> {
         self.normalize_focus();
         self.focused_field()?;
-        let (section, index) = self.active_section_mut()?;
+        self.invalidate_visibility();
+        let (section, index) = self.selected_section_mut()?;
         section.fields.get_mut(index)
     }
 
     pub fn focused_field(&self) -> Option<&FieldState> {
-        self.active_section()
+        let visibility = Visibility::new(self);
+        self.active_root()
+            .and_then(|root| root.sections.get(self.section_index()))
+            .filter(|section| visibility.path(&section.path))
             .and_then(|section| section.fields.get(self.field_index()))
-            .filter(|field| self.field_is_visible(field))
+            .filter(|field| visibility.field(field))
     }
 
     pub fn focus_next_field(&mut self) {
@@ -246,6 +256,10 @@ impl FormState {
     }
 
     pub(crate) fn normalize_focus(&mut self) {
+        self.with_visibility(Self::normalize_visible_focus);
+    }
+
+    fn normalize_visible_focus(&mut self) {
         if self.roots.is_empty() {
             return;
         }

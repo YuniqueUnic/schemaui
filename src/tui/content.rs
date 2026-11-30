@@ -30,6 +30,17 @@ pub(crate) struct ContentItem {
     pub content: RichContent,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewerLayer {
+    Active,
+    Covered,
+}
+
+pub(super) enum PreviewReason {
+    Unsupported(String),
+    Failed(String),
+}
+
 enum ContentMode {
     Source {
         scroll: usize,
@@ -41,40 +52,22 @@ enum ContentMode {
         source_scroll: usize,
     },
     Unavailable {
-        message: String,
-        color: Color,
+        reason: PreviewReason,
         scroll: usize,
     },
 }
 
 impl ContentMode {
     fn preview(item: &ContentItem, renderer: &mut ContentRenderer, source_scroll: usize) -> Self {
-        if matches!(item.content, RichContent::Markdown { .. }) {
-            return Self::unavailable(
-                "Markdown is shown as source in the terminal.",
-                source_scroll,
-            );
-        }
-        if !cfg!(feature = "mermaid") && matches!(item.content, RichContent::Mermaid { .. }) {
-            return Self::unavailable(
-                "Mermaid preview requires the `mermaid` feature; showing source.",
-                source_scroll,
-            );
-        }
         match renderer.open(&item.content) {
             Ok(image) => Self::Image {
                 preview: Box::new(image),
                 source_scroll,
             },
-            Err(reason) => Self::unavailable(reason, source_scroll),
-        }
-    }
-
-    fn unavailable(reason: impl Into<String>, scroll: usize) -> Self {
-        Self::Unavailable {
-            message: reason.into(),
-            color: Color::Cyan,
-            scroll,
+            Err(reason) => Self::Unavailable {
+                reason,
+                scroll: source_scroll,
+            },
         }
     }
 }
@@ -93,7 +86,10 @@ impl ContentViewer {
         let mode = items
             .first()
             .map(|item| ContentMode::preview(item, renderer, 0))
-            .unwrap_or_else(|| ContentMode::unavailable("No content", 0));
+            .unwrap_or_else(|| ContentMode::Unavailable {
+                reason: PreviewReason::Unsupported("No content".into()),
+                scroll: 0,
+            });
         Self {
             items,
             selected: 0,
@@ -122,9 +118,10 @@ impl ContentViewer {
         matches!(&self.mode, ContentMode::Image { preview: image, .. } if image.has_frame())
     }
 
-    pub fn suspend(&mut self) {
-        if let ContentMode::Image { preview: image, .. } = &mut self.mode {
-            image.hide();
+    pub fn image_mut(&mut self) -> Option<&mut ImagePreview> {
+        match &mut self.mode {
+            ContentMode::Image { preview, .. } => Some(preview),
+            _ => None,
         }
     }
 
@@ -212,7 +209,7 @@ impl ContentViewer {
     }
 
     /// Process image work and resize before drawing. Idle viewers need no timer.
-    pub fn poll(&mut self, screen: Rect) -> bool {
+    pub fn poll(&mut self, screen: Rect, layer: ViewerLayer) -> bool {
         let body = self.layout(screen)[1];
         let resized = self.screen != screen;
         self.screen = screen;
@@ -243,12 +240,11 @@ impl ContentViewer {
             source_scroll,
         } = &mut self.mode
         {
-            match preview.poll(screen, body) {
+            match preview.poll(screen, body, layer) {
                 Ok(()) => return preview.pending(),
                 Err(error) => {
                     self.mode = ContentMode::Unavailable {
-                        message: format!("Preview failed: {error} · showing source"),
-                        color: Color::Red,
+                        reason: PreviewReason::Failed(error),
                         scroll: *source_scroll,
                     }
                 }
@@ -281,11 +277,16 @@ impl ContentViewer {
         let [status, body, footer] = self.layout(screen);
         let (message, color, scroll) = match &self.mode {
             ContentMode::Image { preview, .. } => (preview.description(), Color::Cyan, None),
-            ContentMode::Unavailable {
-                message,
-                color,
-                scroll,
-            } => (message.clone(), *color, Some(*scroll)),
+            ContentMode::Unavailable { reason, scroll } => match reason {
+                PreviewReason::Unsupported(message) => {
+                    (message.clone(), Color::Cyan, Some(*scroll))
+                }
+                PreviewReason::Failed(error) => (
+                    format!("Preview failed: {error} · showing source"),
+                    Color::Red,
+                    Some(*scroll),
+                ),
+            },
             ContentMode::Source { scroll, .. } => (
                 "Source · read-only; the original document is unchanged.".into(),
                 Color::Cyan,

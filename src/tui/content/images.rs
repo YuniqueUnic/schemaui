@@ -17,6 +17,8 @@ use crate::{
     ui_ast::RichContent,
 };
 
+use super::{PreviewReason, ViewerLayer};
+use crate::rich::{FigureRenderer, FigureUnavailable};
 use viewport::{ImageRegion, ImageViewport, ViewportAction};
 
 mod raster_budget;
@@ -47,17 +49,33 @@ impl ContentRenderer {
         }
     }
 
-    pub(super) fn open(&mut self, content: &RichContent) -> Result<ImagePreview, String> {
-        let output = *self.output.as_ref().map_err(Clone::clone)?;
-        output.cell_size()?;
+    pub(super) fn open(&mut self, content: &RichContent) -> Result<ImagePreview, PreviewReason> {
+        let renderer = FigureRenderer::select(content).map_err(|reason| {
+            PreviewReason::Unsupported(
+                match reason {
+                    FigureUnavailable::Markdown => "Markdown is shown as source in the terminal.",
+                    #[cfg(not(feature = "mermaid"))]
+                    FigureUnavailable::MissingMermaid => {
+                        "Mermaid preview requires the `mermaid` feature; showing source."
+                    }
+                }
+                .into(),
+            )
+        })?;
+        let output = *self
+            .output
+            .as_ref()
+            .map_err(|message| PreviewReason::Unsupported(message.clone()))?;
+        output.cell_size().map_err(PreviewReason::Unsupported)?;
         let worker = self
             .worker
             .get_or_insert_with(ImageWorker::new)
             .as_ref()
-            .map_err(Clone::clone)?
+            .map_err(|error| PreviewReason::Failed(error.clone()))?
             .client();
         Ok(ImagePreview {
-            content: Arc::new(content.clone()),
+            renderer,
+            source: Arc::from(content.source()),
             viewport: None,
             geometry: None,
             deferred: Vec::new(),
@@ -94,8 +112,9 @@ enum ImageState {
     Failed(String),
 }
 
-pub(super) struct ImagePreview {
-    content: Arc<RichContent>,
+pub(crate) struct ImagePreview {
+    renderer: FigureRenderer,
+    source: Arc<str>,
     viewport: Option<ImageViewport>,
     geometry: Option<(Size, ImageCellSize)>,
     deferred: Vec<ViewportAction>,
@@ -218,7 +237,7 @@ impl ImagePreview {
         }
     }
 
-    pub fn poll(&mut self, screen: Rect, area: Rect) -> Result<(), String> {
+    pub fn poll(&mut self, screen: Rect, area: Rect, layer: ViewerLayer) -> Result<(), String> {
         let geometry = self.output.cell_size().and_then(|cell| {
             self.bounded_viewport(area.inner(Margin::new(1, 1)), cell)
                 .map(|viewport| (viewport, cell))
@@ -238,6 +257,11 @@ impl ImagePreview {
         if self.geometry != Some((available, cell)) {
             self.apply(ViewportAction::Resize(available, cell));
             self.geometry = Some((available, cell));
+        }
+        // Help has already released the previous transmission. Keep its viewer
+        // resized, and defer raster/encoding work until pixels can be shown.
+        if layer == ViewerLayer::Covered {
+            return Ok(());
         }
         if let Some(image) = &self.viewport
             && self
@@ -272,7 +296,9 @@ impl ImagePreview {
                 self.state = ImageState::Rendering { id, previous };
             }
         } else if matches!(self.state, ImageState::Unprepared) {
-            let id = self.worker.submit(ImageWork::Prepare(self.content.clone()));
+            let id = self
+                .worker
+                .submit(ImageWork::Prepare(self.renderer, self.source.clone()));
             self.state = ImageState::Preparing { id };
         }
         Ok(())

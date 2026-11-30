@@ -24,9 +24,8 @@ pub fn render_fields(
     form_state: &mut FormState,
     enable_cursor: bool,
 ) {
-    form_state.normalize_focus();
     let visible = form_state.visible_field_indices();
-    let Some((section, selected)) = form_state.active_section_mut() else {
+    let Some((section, selected)) = form_state.selected_section_mut() else {
         frame.render_widget(
             Paragraph::new("No visible section").block(Block::bordered()),
             area,

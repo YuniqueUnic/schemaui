@@ -114,57 +114,88 @@ def frames(stream):
             size = None
 
 
+@contextlib.contextmanager
+def preview_session(svg):
+    binary = Path(os.environ.get("SCHEMAUI_BIN", "target/debug/schemaui")).resolve()
+    schema = {
+        "type": "object",
+        "properties": {
+            "notes": {
+                "type": "string",
+                "title": "Preview journey",
+                "x-content": {"type": "svg", "source": svg},
+            }
+        },
+    }
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        (work / "schema.json").write_text(json.dumps(schema))
+        (work / "config.json").write_text('{"notes":"original"}')
+        with terminal(binary, work) as (press, receive, resize):
+            yield press, receive, resize
+        assert json.loads((work / "saved.json").read_bytes()) == {"notes": "original"}
+
+
 @unittest.skipUnless(os.name == "posix", "requires a controlling Unix PTY")
 class NativePreviewJourney(unittest.TestCase):
     def test_deferred_zoom_resize_and_modal_resume_send_the_current_pixels(self):
-        binary = Path(os.environ.get("SCHEMAUI_BIN", "target/debug/schemaui")).resolve()
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120">'
             '<rect width="320" height="120" fill="#336699"/>'
             '<circle cx="55" cy="55" r="33" fill="#ffbb22"/></svg>'
         )
-        schema = {
-            "type": "object",
-            "properties": {
-                "notes": {
-                    "type": "string",
-                    "title": "Preview journey",
-                    "x-content": {"type": "svg", "source": svg},
-                }
-            },
-        }
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            (work / "schema.json").write_text(json.dumps(schema))
-            (work / "config.json").write_text('{"notes":"original"}')
-            with terminal(binary, work) as (press, receive, resize):
-                receive(lambda data: b"Preview journey" in data)
-                press(b"\x10ii\x1b[C")
-                resize(31, 91)
-                receive(lambda data: b"zoom" in data and any(frames(data)))
-                press(b"f")
-                received = receive(
-                    lambda data: any(
-                        b"\xff\xbb\x22" in pixels for _, pixels in frames(data)
-                    )
+        with preview_session(svg) as (press, receive, resize):
+            receive(lambda data: b"Preview journey" in data)
+            press(b"\x10ii\x1b[C")
+            resize(31, 91)
+            receive(lambda data: b"zoom" in data and any(frames(data)))
+            press(b"f")
+            received = receive(
+                lambda data: any(
+                    b"\xff\xbb\x22" in pixels for _, pixels in frames(data)
                 )
-                _, pixels = list(frames(received))[-1]
-                self.assertIn(b"\x33\x66\x99", pixels)
-
-                for hide, resume in [(b"s", b"s"), (b"?", b"\x1b")]:
-                    press(hide)
-                    receive(lambda data: b"a=d,d=I" in data)
-                    press(resume)
-                    restored = receive(lambda data: any(frames(data)))
-                    self.assertIn(b"\xff\xbb\x22", list(frames(restored))[-1][1])
-
-                press(b"\x1b")
-                receive(lambda data: b"a=d,d=I" in data)
-                press(b"\x13\x11")
-                receive(lambda data: b"\x1b[?1049l" in data)
-            self.assertEqual(
-                json.loads((work / "saved.json").read_bytes()), {"notes": "original"}
             )
+            original_size, pixels = list(frames(received))[-1]
+            self.assertIn(b"\x33\x66\x99", pixels)
+
+            for hide, resume in [(b"s", b"s"), (b"?", b"\x1b")]:
+                press(hide)
+                receive(lambda data: b"a=d,d=I" in data)
+                if hide == b"?":
+                    resize(21, 61)
+                    # The help panel reflows at the new size without painting a native image.
+                    covered = receive(lambda data: b"\x1b[" in data)
+                    self.assertFalse(list(frames(covered)))
+                press(resume)
+                restored = receive(lambda data: any(frames(data)))
+                size, pixels = list(frames(restored))[-1]
+                self.assertIn(b"\xff\xbb\x22", pixels)
+                if hide == b"?":
+                    self.assertLess(size[0], original_size[0])
+                    self.assertLess(size[1], original_size[1])
+
+            press(b"\x1b")
+            receive(lambda data: b"a=d,d=I" in data)
+            press(b"\x13\x11")
+            receive(lambda data: b"\x1b[?1049l" in data)
+
+    def test_a_failed_preview_keeps_its_source_through_a_retry_and_save(self):
+        source = "<svg><g></svg>"
+        with preview_session(source) as (press, receive, _):
+            receive(lambda data: b"Preview journey" in data)
+            press(b"\x10")
+            failed = receive(
+                lambda data: b"Preview failed:" in data and source.encode() in data
+            )
+            self.assertFalse(list(frames(failed)))
+            press(b"s")
+            receive(lambda data: b"read-only" in data)
+            press(b"s")
+            receive(lambda data: b"Preview failed:" in data)
+            press(b"\x1b")
+            receive(lambda data: b"Preview journey" in data)
+            press(b"\x13\x11")
+            receive(lambda data: b"\x1b[?1049l" in data)
 
 
 if __name__ == "__main__":

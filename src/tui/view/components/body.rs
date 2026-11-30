@@ -17,6 +17,10 @@ pub fn render_body(
     form_state: &mut FormState,
     enable_cursor: bool,
 ) {
+    form_state.with_visibility(|form| draw_body(frame, area, form, enable_cursor));
+}
+
+fn draw_body(frame: &mut Frame<'_>, area: Rect, form_state: &mut FormState, enable_cursor: bool) {
     form_state.normalize_focus();
     if form_state.is_empty() {
         let placeholder = Paragraph::new("No editable fields in schema")

@@ -12,17 +12,8 @@
 
 use mermaid_rs_renderer::{RenderOptions, Theme, render_strict};
 
-use super::asset::{RenderedSvg, RichAsset};
+use super::asset::RenderedSvg;
 use super::{DiagramTheme, sanitize};
-
-pub(super) fn render_asset(source: &str) -> RichAsset {
-    let light = render_variant(source, DiagramTheme::Light);
-    let dark = render_variant(source, DiagramTheme::Dark);
-    match (light, dark) {
-        (Ok(light), Ok(dark)) => RichAsset::Diagram { light, dark },
-        (Err(message), _) | (_, Err(message)) => RichAsset::Failed { message },
-    }
-}
 
 pub(crate) fn render_variant(source: &str, variant: DiagramTheme) -> Result<RenderedSvg, String> {
     let theme = match variant {

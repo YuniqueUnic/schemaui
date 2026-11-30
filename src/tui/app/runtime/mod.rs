@@ -31,7 +31,7 @@ mod content;
 mod help;
 mod list_ops;
 mod modal;
-use modal::{ContentModal, Modal};
+use modal::Modal;
 mod overlay;
 mod popup;
 mod rendering;
@@ -140,12 +140,23 @@ impl App {
         deadline::remaining(self.deadline, Instant::now())
     }
 
-    pub(crate) fn poll_content(&mut self, area: Rect) -> bool {
-        if let Modal::Content(content) = &mut self.modal {
-            content.viewer.poll(area)
-        } else {
-            false
+    fn with_form_visibility<R>(&mut self, operation: impl FnOnce(&mut Self) -> R) -> R {
+        self.form_state.begin_visibility_batch();
+        if let Some(editor) = self.overlay_stack.last_mut() {
+            editor.form_state_mut().begin_visibility_batch();
         }
+        let result = operation(self);
+        self.form_state.end_visibility_batch();
+        // The operation may have pushed or popped the active overlay.
+        for editor in &mut self.overlay_stack {
+            editor.form_state_mut().end_visibility_batch();
+        }
+        result
+    }
+
+    pub(crate) fn prepare_frame(&mut self, area: Rect) -> bool {
+        self.refresh_help_overlay_pages(area);
+        self.modal.poll(area)
     }
 
     fn remaining_seconds(&self) -> Option<u128> {
@@ -162,8 +173,8 @@ impl App {
             }
             let size = terminal.size()?;
             let area = Rect::new(0, 0, size.width, size.height);
-            let image_pending = self.poll_content(area);
-            if !matches!(&self.modal, Modal::Content(content) if content.viewer.has_frame()) {
+            let image_pending = self.prepare_frame(area);
+            if !matches!(&self.modal, Modal::Content { viewer, .. } if viewer.has_frame()) {
                 terminal.clear_image()?;
             }
             let clock = self.remaining_seconds();
@@ -188,7 +199,7 @@ impl App {
                     Event::Resize(width, height) => {
                         terminal.resize(Rect::new(0, 0, width, height))?
                     }
-                    Event::Paste(text) => self.handle_paste(&text),
+                    Event::Paste(text) => self.with_form_visibility(|app| app.handle_paste(&text)),
                     Event::FocusGained => {}
                     _ => continue,
                 }

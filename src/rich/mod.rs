@@ -97,47 +97,81 @@ pub fn collect_assets(ast: &UiAst) -> Option<RichAssets> {
     (!assets.is_empty()).then_some(assets)
 }
 
-/// Render one declared content, or `None` when this build cannot render that
-/// kind at all — an absent capability, reported by leaving the entry out.
-pub(crate) fn render(content: &RichContent) -> Option<RichAsset> {
-    render_for(content, None)
+/// Select the rendering strategy once, before a native host schedules expensive
+/// work. A fixed-palette request can only produce one renderable figure.
+#[cfg(feature = "rich")]
+#[derive(Clone, Copy)]
+pub(crate) enum FigureRenderer {
+    Svg,
+    #[cfg(feature = "mermaid")]
+    Diagram,
 }
 
-/// A fixed palette produces a single SVG. Sessions that support theme
-/// switching request both variants with `None`.
-pub(crate) fn render_for(
-    content: &RichContent,
-    palette: Option<DiagramTheme>,
-) -> Option<RichAsset> {
+#[cfg(feature = "rich")]
+pub(crate) enum FigureUnavailable {
+    Markdown,
     #[cfg(not(feature = "mermaid"))]
-    let _ = palette;
-    if content.source().len() > MAX_SOURCE_BYTES {
+    MissingMermaid,
+}
+
+#[cfg(feature = "rich")]
+impl FigureRenderer {
+    pub(crate) fn select(content: &RichContent) -> Result<Self, FigureUnavailable> {
+        match content {
+            RichContent::Svg { .. } => Ok(Self::Svg),
+            #[cfg(feature = "mermaid")]
+            RichContent::Mermaid { .. } => Ok(Self::Diagram),
+            #[cfg(not(feature = "mermaid"))]
+            RichContent::Mermaid { .. } => Err(FigureUnavailable::MissingMermaid),
+            RichContent::Markdown { .. } => Err(FigureUnavailable::Markdown),
+        }
+    }
+
+    pub(crate) fn render(self, source: &str, _theme: DiagramTheme) -> Result<RenderedSvg, String> {
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(format!("source exceeds {MAX_SOURCE_BYTES} bytes"));
+        }
+        match self {
+            Self::Svg => sanitize::sanitize(source),
+            #[cfg(feature = "mermaid")]
+            Self::Diagram => mermaid::render_variant(source, _theme),
+        }
+    }
+
+    fn session_asset(self, source: &str) -> Result<RichAsset, String> {
+        let svg = self.render(source, DiagramTheme::Light)?;
+        match self {
+            Self::Svg => Ok(RichAsset::Svg { svg }),
+            #[cfg(feature = "mermaid")]
+            Self::Diagram => Ok(RichAsset::Diagram {
+                light: svg,
+                dark: self.render(source, DiagramTheme::Dark)?,
+            }),
+        }
+    }
+}
+
+/// Render a session asset, leaving unsupported content absent from the map.
+pub(crate) fn render(content: &RichContent) -> Option<RichAsset> {
+    let source = content.source();
+    if source.len() > MAX_SOURCE_BYTES {
         return Some(RichAsset::Failed {
             message: format!("source exceeds {MAX_SOURCE_BYTES} bytes"),
         });
     }
-    match content {
-        #[cfg(feature = "mermaid")]
-        RichContent::Mermaid { source } => Some(match palette {
-            None => mermaid::render_asset(source),
-            Some(theme) => match mermaid::render_variant(source, theme) {
-                Ok(svg) => RichAsset::Svg { svg },
-                Err(message) => RichAsset::Failed { message },
-            },
-        }),
+    #[cfg(feature = "rich")]
+    match FigureRenderer::select(content) {
+        Ok(figure) => Some(
+            figure
+                .session_asset(source)
+                .unwrap_or_else(|message| RichAsset::Failed { message }),
+        ),
+        Err(FigureUnavailable::Markdown) => Some(markdown::asset(source)),
         #[cfg(not(feature = "mermaid"))]
-        RichContent::Mermaid { .. } => None,
-
-        #[cfg(feature = "rich")]
-        RichContent::Svg { source } => Some(sanitize::svg_asset(source)),
-        #[cfg(not(feature = "rich"))]
-        RichContent::Svg { .. } => None,
-
-        #[cfg(feature = "rich")]
-        RichContent::Markdown { source } => Some(markdown::asset(source)),
-        #[cfg(not(feature = "rich"))]
-        RichContent::Markdown { .. } => None,
+        Err(FigureUnavailable::MissingMermaid) => None,
     }
+    #[cfg(not(feature = "rich"))]
+    None
 }
 
 /// Gather every content the AST declares, in walk order.

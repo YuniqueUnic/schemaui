@@ -2,24 +2,21 @@ use super::*;
 
 impl App {
     pub(crate) fn draw(&mut self, frame: &mut ratatui::Frame<'_>) {
+        self.with_form_visibility(|app| app.draw_frame(frame));
+    }
+
+    fn draw_frame(&mut self, frame: &mut ratatui::Frame<'_>) {
         let time_remaining = self.time_remaining();
-        self.refresh_help_overlay_pages(frame.area());
-        match &self.modal {
-            Modal::Content(content) => {
-                content.viewer.draw(frame, time_remaining);
-                return;
-            }
-            Modal::Help {
-                content: Some(content),
-                panel,
-            } => {
-                content.viewer.draw_text(frame, time_remaining);
+        if let Some(viewer) = self.modal.content() {
+            if let Some(panel) = self.modal.help() {
+                viewer.draw_text(frame, time_remaining);
                 if let Some(help) = panel.as_render() {
                     view::components::render_help_overlay(frame, help);
                 }
-                return;
+            } else {
+                viewer.draw(frame, time_remaining);
             }
-            _ => {}
+            return;
         }
         let help = self.current_help_text();
         let form_dirty = self.form_state.is_dirty();

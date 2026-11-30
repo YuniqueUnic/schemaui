@@ -108,7 +108,7 @@ impl App {
 
     pub(super) fn toggle_help_overlay(&mut self) {
         if matches!(self.modal, Modal::Help { .. }) {
-            self.modal.close_help();
+            self.modal.close();
             return;
         }
 
@@ -132,7 +132,7 @@ impl App {
             .input_router
             .classify_for_contexts(key, &[KeymapContext::Help]);
         if matches!(action, crate::tui::app::input::KeyAction::HelpClose) {
-            self.modal.close_help();
+            self.modal.close();
             return;
         }
         let Modal::Help { panel: state, .. } = &mut self.modal else {

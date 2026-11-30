@@ -10,6 +10,7 @@ impl App {
             .input_router
             .classify_for_contexts(&key, &[KeymapContext::Popup])
         {
+            crate::tui::app::input::KeyAction::ShowHelp => self.toggle_help_overlay(),
             crate::tui::app::input::KeyAction::ViewContent => self.open_content_viewer(),
             crate::tui::app::input::KeyAction::PopupClose => {
                 self.modal = Modal::None;

@@ -35,6 +35,15 @@ fn reading_two_option_figures_returns_to_the_pending_selection_before_applying_i
     press(&mut app, KeyCode::Char('s'), plain);
     assert!(screen(&mut app, 100, 20).contains("paragraph 054"));
 
+    // Growing the covered viewer makes every paragraph fit. Shrink back before
+    // closing Help: only a viewer that received both sizes will return to the top.
+    press(&mut app, KeyCode::Char('?'), plain);
+    assert!(screen(&mut app, 100, 84).contains("Shortcuts"));
+    assert!(screen(&mut app, 100, 20).contains("Shortcuts"));
+    press(&mut app, KeyCode::Esc, plain);
+    let restored = screen(&mut app, 100, 20);
+    assert!(restored.contains("paragraph 000") && !restored.contains("paragraph 054"));
+
     press(&mut app, KeyCode::Char('n'), plain);
     let next = screen(&mut app, 100, 20);
     assert!(next.contains("2/2") && next.contains("Second figure"));

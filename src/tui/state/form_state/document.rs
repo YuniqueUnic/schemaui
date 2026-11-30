@@ -21,6 +21,7 @@ impl FormState {
     }
 
     pub fn seed_from_value(&mut self, value: &Value) {
+        self.invalidate_visibility();
         self.document = Some(value.clone());
         for field in self
             .iter_sections_mut()
