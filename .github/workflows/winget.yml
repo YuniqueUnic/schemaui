@@ -61,10 +61,15 @@ jobs:
         env:
           MANIFEST_DIR: ${{ steps.package.outputs.directory }}
         run: |
-          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+          $installed = if (Get-Command winget -ErrorAction SilentlyContinue) {
+            (winget --version).Trim().TrimStart('v')
+          }
+          Write-Output "Preinstalled WinGet version: $installed"
+          if (!$installed -or [version](($installed -split '-')[0]) -lt [version]'1.12.0') {
             Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
             Repair-WinGetPackageManager -AllUsers -Latest
           }
+          winget --version
           $directories = if ($env:MANIFEST_DIR) { $env:MANIFEST_DIR } else {
             Get-ChildItem packaging/winget -Recurse -Filter '*.yaml' | Select-Object -ExpandProperty DirectoryName -Unique
           }
