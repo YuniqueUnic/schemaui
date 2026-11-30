@@ -805,11 +805,17 @@ Download the matching archive from
 `https://github.com/YuniqueUnic/schemaui/releases/latest`, extract `schemaui` /
 `schemaui.exe`, and place it on your `PATH`.
 
-#### winget manifests
+#### WinGet
 
-Use the versioned manifests in `packaging/winget` with
-`winget install --manifest <dir>`, or submit them upstream to the community
-repository.
+After the community repository accepts a release, install it by package ID. For
+a version still under review, enable local manifests once in an administrator
+shell with `winget settings --enable LocalManifestFiles`, then use
+`winget install --manifest <dir>` with its version directory from
+`packaging/winget`.
+
+```bash
+winget install --id YuniqueUnic.schemaui-cli --exact --source winget
+```
 
 <!-- AUTO-GENERATED:CLI-INSTALL:END -->
 

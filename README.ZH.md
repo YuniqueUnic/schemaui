@@ -745,10 +745,15 @@ scoop install https://raw.githubusercontent.com/YuniqueUnic/schemaui/main/packag
 从 `https://github.com/YuniqueUnic/schemaui/releases/latest`
 下载对应平台压缩包，解压 `schemaui` / `schemaui.exe` 后放到 `PATH` 中。
 
-#### winget manifests
+#### WinGet
 
-使用 `packaging/winget` 中的 versioned manifests 配合
-`winget install --manifest <dir>` 安装，或将其提交到社区仓库。
+社区仓库收录版本后，可以按包 ID 安装。安装待审核的版本时，先在管理员终端运行一次
+`winget settings --enable LocalManifestFiles`，再对 `packaging/winget`
+中对应版本的目录运行 `winget install --manifest <dir>`。
+
+```bash
+winget install --id YuniqueUnic.schemaui-cli --exact --source winget
+```
 
 <!-- AUTO-GENERATED:CLI-INSTALL:END -->
 

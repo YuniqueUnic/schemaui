@@ -12,23 +12,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from winget import PACKAGE_IDENTIFIER, WINGET_DIR, version_from_tag
 
 DEFAULT_REPO = "YuniqueUnic/schemaui"
 ROOT = Path(__file__).resolve().parent.parent
 CLI_MANIFEST = ROOT / "schemaui-cli" / "Cargo.toml"
 FORMULA_PATH = ROOT / "Formula" / "schemaui.rb"
 SCOOP_PATH = ROOT / "packaging" / "scoop" / "schemaui-cli.json"
-WINGET_DIR = (
-    ROOT
-    / "packaging"
-    / "winget"
-    / "manifests"
-    / "y"
-    / "YuniqueUnic"
-    / "schemaui-cli"
-)
-
-PACKAGE_IDENTIFIER = "YuniqueUnic.schemaui-cli"
 WINGET_MANIFEST_VERSION = "1.12.0"
 
 WINDOWS_TARGETS = {
@@ -51,6 +41,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--repo", default=DEFAULT_REPO, help="GitHub repo in owner/name form")
     parser.add_argument("--version", help="CLI version, defaults to schemaui-cli/Cargo.toml")
     parser.add_argument("--tag", help="Release tag, defaults to schemaui-cli-v<version>")
+    parser.add_argument("--winget-only", action="store_true", help="only sync versioned WinGet manifests")
     parser.add_argument(
         "--check",
         action="store_true",
@@ -186,6 +177,8 @@ def render_scoop(repo: str, version: str, windows_assets: dict[str, dict[str, st
 def render_winget_version(version: str) -> str:
     return textwrap.dedent(
         f"""\
+        {winget_schema_header("version")}
+
         PackageIdentifier: {PACKAGE_IDENTIFIER}
         PackageVersion: {version}
         DefaultLocale: en-US
@@ -199,6 +192,8 @@ def render_winget_default_locale(repo: str, version: str) -> str:
     repo_url = f"https://github.com/{repo}"
     return textwrap.dedent(
         f"""\
+        {winget_schema_header("defaultLocale")}
+
         PackageIdentifier: {PACKAGE_IDENTIFIER}
         PackageVersion: {version}
         PackageLocale: en-US
@@ -222,8 +217,14 @@ def render_winget_default_locale(repo: str, version: str) -> str:
     )
 
 
+def winget_schema_header(kind: str) -> str:
+    return f"# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.{WINGET_MANIFEST_VERSION}.schema.json"
+
+
 def render_winget_installer(version: str, windows_assets: dict[str, dict[str, str]]) -> str:
     lines = [
+        winget_schema_header("installer"),
+        "",
         f"PackageIdentifier: {PACKAGE_IDENTIFIER}",
         f"PackageVersion: {version}",
         "Installers:",
@@ -270,7 +271,16 @@ def write_text(path: Path, content: str, check: bool) -> bool:
 def main() -> int:
     args = parse_args()
     token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
-    version = args.version or cli_version()
+    current_version = cli_version()
+    if args.tag and (args.tag.startswith("schemaui-cli-v") or not args.version):
+        try:
+            version = version_from_tag(args.tag)
+        except ValueError as error:
+            raise SyncError(str(error)) from error
+        if args.version and version != args.version:
+            raise SyncError(f"release tag {args.tag} does not match --version {args.version}")
+    else:
+        version = args.version or current_version
     tag = args.tag or f"schemaui-cli-v{version}"
 
     release = fetch_json(release_url(args.repo, tag), token)
@@ -294,11 +304,11 @@ def main() -> int:
             "sha256": asset_sha256(asset, token),
         }
 
-    source_sha256 = sha256_url(tag_archive_url(args.repo, tag), token)
-
     changed = False
-    changed |= write_text(FORMULA_PATH, render_formula(args.repo, version, source_sha256), args.check)
-    changed |= write_text(SCOOP_PATH, render_scoop(args.repo, version, windows_assets), args.check)
+    if not args.winget_only and version == current_version:
+        source_sha256 = sha256_url(tag_archive_url(args.repo, tag), token)
+        changed |= write_text(FORMULA_PATH, render_formula(args.repo, version, source_sha256), args.check)
+        changed |= write_text(SCOOP_PATH, render_scoop(args.repo, version, windows_assets), args.check)
 
     winget_version_dir = WINGET_DIR / version
     changed |= write_text(
