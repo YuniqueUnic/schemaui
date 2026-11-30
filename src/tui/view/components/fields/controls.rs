@@ -8,7 +8,8 @@ use crate::{
     ui_ast::FieldControl,
 };
 
-use super::text_layout::{wrap_preserving_spaces, wrap_with_prefix};
+use super::text_layout::wrap_with_prefix;
+use crate::tui::text::wrap_preserving_spaces;
 
 pub(super) fn control_lines(field: &FieldState, selected: bool, width: u16) -> Vec<Line<'static>> {
     let mut lines = Vec::new();

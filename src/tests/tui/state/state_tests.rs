@@ -47,7 +47,7 @@ fn field_navigation_wraps_across_roots() {
         description: None,
         sections: vec![mk_section("b/one", &["b1"]), mk_section("b/two", &["b2"])],
     };
-    let mut state = FormState::from_roots_for_test(vec![root_a, root_b]);
+    let mut state = FormState::from_roots(vec![root_a, root_b]);
     state.set_field_index(1);
     state.focus_next_field();
     assert_eq!(state.root_index(), 1);
@@ -76,7 +76,7 @@ fn field_navigation_wraps_backwards_across_roots() {
         description: None,
         sections: vec![mk_section("b/one", &["b1", "b2"])],
     };
-    let mut state = FormState::from_roots_for_test(vec![root_a, root_b]);
+    let mut state = FormState::from_roots(vec![root_a, root_b]);
     state.focus_prev_field();
     assert_eq!(state.root_index(), 1);
     assert_eq!(state.section_index(), 0);
@@ -87,7 +87,7 @@ fn field_navigation_wraps_backwards_across_roots() {
 fn section_navigation_cycles_ordered_tree() {
     let sections_a = vec![mk_section("auth", &["user"]), mk_section("db", &["url"])];
     let sections_b = vec![mk_section("cache", &["ttl"])];
-    let mut state = FormState::from_roots_for_test(vec![
+    let mut state = FormState::from_roots(vec![
         RootSectionState {
             id: "runtime".into(),
             title: "Runtime".into(),

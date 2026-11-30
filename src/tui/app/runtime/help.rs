@@ -1,7 +1,7 @@
 use super::*;
 
 impl App {
-    pub(super) fn current_help_text(&self) -> Option<String> {
+    pub(crate) fn current_help_text(&self) -> Option<String> {
         if !self.options.show_help {
             return None;
         }
@@ -13,10 +13,10 @@ impl App {
     }
 
     fn current_help_contexts(&self) -> Vec<KeymapContext> {
-        if self.content_viewer.is_some() {
+        if self.modal.content().is_some() {
             return vec![KeymapContext::Content];
         }
-        if self.popup.is_some() {
+        if self.modal.popup().is_some() {
             return vec![KeymapContext::Popup];
         }
 
@@ -71,7 +71,7 @@ impl App {
     }
 
     fn help_overlay_sections(&self) -> Vec<(String, Vec<KeymapContext>)> {
-        if self.content_viewer.is_some() {
+        if self.modal.content().is_some() {
             return vec![
                 ("Content".to_string(), vec![KeymapContext::Content]),
                 ("Help".to_string(), vec![KeymapContext::Help]),
@@ -107,8 +107,8 @@ impl App {
     }
 
     pub(super) fn toggle_help_overlay(&mut self) {
-        if self.help_overlay.is_some() {
-            self.help_overlay = None;
+        if matches!(self.modal, Modal::Help { .. }) {
+            self.modal.close_help();
             return;
         }
 
@@ -118,11 +118,7 @@ impl App {
             return;
         }
 
-        // Help overlay is global and should not compete with other popups.
-        if self.content_viewer.is_none() {
-            self.popup = None;
-        }
-        self.help_overlay = Some(HelpOverlayState {
+        self.modal.show_help(HelpOverlayState {
             pages,
             page: 0,
             viewport,
@@ -131,19 +127,16 @@ impl App {
         });
     }
 
-    pub(super) fn handle_help_overlay_key(&mut self, key: &KeyEvent) -> bool {
+    pub(super) fn handle_help_overlay_key(&mut self, key: &KeyEvent) {
         let action = self
             .input_router
             .classify_for_contexts(key, &[KeymapContext::Help]);
         if matches!(action, crate::tui::app::input::KeyAction::HelpClose) {
-            if self.help_overlay.is_none() {
-                return false;
-            }
-            self.help_overlay = None;
-            return true;
+            self.modal.close_help();
+            return;
         }
-        let Some(state) = self.help_overlay.as_mut() else {
-            return false;
+        let Modal::Help { panel: state, .. } = &mut self.modal else {
+            return;
         };
         let shortcut_capacity = view::help_overlay_panel_capacities(state.viewport).shortcuts;
         let shortcut_max_offset = state
@@ -213,8 +206,6 @@ impl App {
             }
             _ => {}
         }
-
-        true
     }
 
     fn build_help_overlay_pages(&self, viewport: Rect) -> Vec<HelpOverlayPage> {
@@ -291,22 +282,17 @@ impl App {
     }
 
     pub(super) fn refresh_help_overlay_pages(&mut self, viewport: Rect) {
-        let Some(current_page) = self.help_overlay.as_ref().map(|overlay| overlay.page) else {
+        let Some(panel) = self.modal.help() else {
             return;
         };
+        if panel.viewport == viewport {
+            return;
+        }
+        let (current_page, shortcut_offset, error_offset) =
+            (panel.page, panel.shortcut_offset, panel.error_offset);
         let pages = self.build_help_overlay_pages(viewport);
         let shortcut_capacity = view::help_overlay_panel_capacities(viewport).shortcuts;
         let error_message_width = view::help_overlay_error_message_capacity(viewport);
-        let shortcut_offset = self
-            .help_overlay
-            .as_ref()
-            .map(|overlay| overlay.shortcut_offset)
-            .unwrap_or(0);
-        let error_offset = self
-            .help_overlay
-            .as_ref()
-            .map(|overlay| overlay.error_offset)
-            .unwrap_or(0);
         let next_page = if pages.is_empty() {
             0
         } else {
@@ -320,7 +306,7 @@ impl App {
             .get(next_page)
             .map(|page| error_offset.min(help_page_error_max_offset(page, error_message_width)))
             .unwrap_or(0);
-        if let Some(overlay) = self.help_overlay.as_mut() {
+        if let Modal::Help { panel: overlay, .. } = &mut self.modal {
             overlay.viewport = viewport;
             overlay.pages = pages;
             overlay.page = next_page;

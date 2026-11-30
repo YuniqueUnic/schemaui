@@ -4,16 +4,16 @@ use crate::{
         content::{ContentItem, ContentViewer},
         state::{FieldState, FormState},
     },
-    ui_ast::{FieldControl, RichContent},
+    ui_ast::RichContent,
 };
 use crossterm::event::KeyEvent;
 
-use super::{App, KeymapContext, PopupOwner};
+use super::{App, ContentModal, KeymapContext, Modal, PopupOwner};
 
 impl App {
     pub(super) fn open_content_viewer(&mut self) {
         let mut items = Vec::new();
-        if let Some(popup) = &self.popup {
+        if let Some(popup) = self.modal.popup() {
             let form = match popup.owner {
                 PopupOwner::Root => Some(&self.form_state),
                 PopupOwner::Composite => self.active_overlay().map(|editor| editor.form_state()),
@@ -39,51 +39,43 @@ impl App {
             .keymap_store
             .help_text(KeymapContext::Content)
             .unwrap_or_default();
-        self.content_viewer = Some(ContentViewer::new(items, help, &mut self.content_renderer));
+        let popup = match std::mem::take(&mut self.modal) {
+            Modal::Popup(popup) => Some(popup),
+            _ => None,
+        };
+        self.modal = Modal::Content(Box::new(ContentModal {
+            viewer: ContentViewer::new(items, help, &mut self.content_renderer),
+            popup,
+        }));
     }
 
-    pub(super) fn handle_content_viewer_key(&mut self, key: &KeyEvent) -> bool {
-        let Some(viewer) = &mut self.content_viewer else {
-            return false;
+    pub(super) fn handle_content_viewer_key(&mut self, key: &KeyEvent) {
+        let Modal::Content(content) = &mut self.modal else {
+            return;
         };
         match self
             .input_router
             .classify_for_contexts(key, &[KeymapContext::Content])
         {
             KeyAction::ShowHelp => self.toggle_help_overlay(),
-            KeyAction::ContentClose => self.content_viewer = None,
-            KeyAction::ContentToggleSource => viewer.toggle_source(),
-            KeyAction::ContentStep(delta) => viewer.step(delta, &mut self.content_renderer),
-            KeyAction::ContentScroll(horizontal, vertical) => {
-                viewer.scroll(horizontal, vertical, false);
+            KeyAction::ContentClose => {
+                self.modal = content.popup.take().map(Modal::Popup).unwrap_or_default()
             }
-            KeyAction::ContentPage(delta) => viewer.scroll(0, delta, true),
-            KeyAction::ContentZoom(delta) => viewer.zoom(delta),
-            KeyAction::ContentFit => viewer.fit(),
-            KeyAction::ContentHome => viewer.home(),
-            KeyAction::ContentEnd => viewer.end(),
-            _ => {}
+            KeyAction::ContentToggleSource => {
+                content.viewer.toggle_source(&mut self.content_renderer)
+            }
+            KeyAction::ContentStep(delta) => content.viewer.step(delta, &mut self.content_renderer),
+            action => content.viewer.navigate(action),
         }
-        true
     }
 }
 
 fn collect_form_content(form: &FormState, items: &mut Vec<ContentItem>) {
     if let Some(field) = form.focused_field() {
-        if field.schema.presentation.control == Some(FieldControl::Mermaid) {
-            items.push(ContentItem {
-                title: field.schema.display_label(),
-                content: RichContent::Mermaid {
-                    source: field.display_value(),
-                },
-            });
-        }
-        if let Some(content) = &field.schema.presentation.content {
-            items.push(ContentItem {
-                title: field.schema.display_label(),
-                content: content.clone(),
-            });
-        }
+        items.extend(field.content().map(|content| ContentItem {
+            title: field.schema.display_label(),
+            content: content.into_owned(),
+        }));
         if let Some(index) = field.enum_state().and_then(|state| state.selected) {
             collect_option(field, index, items);
         } else if let Some(states) = field.multi_states() {

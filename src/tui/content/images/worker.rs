@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::ui_ast::RichContent;
+use crate::{rich, ui_ast::RichContent};
 
 use super::raster::{RasterInput, RasterOutput, Rasterizer};
 
@@ -167,9 +167,14 @@ fn run(shared: Arc<Shared>) {
         };
         next_frame = Instant::now() + IMAGE_FRAME_INTERVAL;
         let result = match request.input {
-            ImageWork::Prepare(content) => rasterizer
-                .prepare(content, &current)
-                .map(|size| size.map(|(width, height)| ImageResult::Prepared(width, height))),
+            ImageWork::Prepare(content) => {
+                rich::render_for(&content, Some(rich::DiagramTheme::Light))
+                    .ok_or_else(|| {
+                        format!("{} preview is unavailable in this build", content.kind())
+                    })
+                    .and_then(|asset| rasterizer.prepare(asset, &current))
+                    .map(|size| size.map(|(width, height)| ImageResult::Prepared(width, height)))
+            }
             ImageWork::Render(input) => rasterizer
                 .render(input, &current)
                 .map(|output| output.map(ImageResult::Rendered)),

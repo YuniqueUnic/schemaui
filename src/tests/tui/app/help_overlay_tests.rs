@@ -1,27 +1,65 @@
+use crate::tests::tui::fixtures::{build_app, screen};
+use crate::tui::app::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use jsonschema::validator_for;
 use ratatui::layout::Rect;
 use serde_json::{Value, json};
 
-use crate::{
-    tui::{
-        app::{App, UiOptions},
-        model::form_schema_from_ui_ast,
-        state::FormState,
-    },
-    ui_ast::build_ui_ast,
-};
-
-fn runtime_form_schema(schema: &Value) -> crate::tui::model::FormSchema {
-    let ast = build_ui_ast(schema).expect("ui ast");
-    form_schema_from_ui_ast(&ast)
+fn open_help(app: &mut App) {
+    app.handle_key(key(KeyCode::Char('h'), KeyModifiers::CONTROL))
+        .unwrap();
 }
 
-fn build_app(schema: Value) -> App {
-    let form_schema = runtime_form_schema(&schema);
-    let form_state = FormState::from_schema(&form_schema);
-    let validator = validator_for(&schema).expect("validator");
-    App::new(form_state, validator, UiOptions::default())
+struct HelpScreen {
+    total_shortcuts: usize,
+    visible_shortcuts: usize,
+    shortcut_offset: usize,
+    total_errors: usize,
+    visible_errors: usize,
+    current_page: usize,
+    total_pages: usize,
+    summary: String,
+}
+
+fn numbers_after(text: &str, marker: &str) -> Vec<usize> {
+    let tail = text.split_once(marker).expect(marker).1;
+    let value: String = tail
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || " -/".contains(*c))
+        .collect();
+    value
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|v| v.parse().ok())
+        .collect()
+}
+
+fn help_screen(app: &mut App, viewport: Rect) -> HelpScreen {
+    let text = screen(app, viewport.width, viewport.height);
+    let total_shortcuts = numbers_after(&text, "Shortcuts ")[0];
+    let total_errors = numbers_after(&text, "errors ")[0];
+    let pages = numbers_after(&text, "error page ");
+    let (shortcut_offset, visible_shortcuts) = match text.find("┌Shortcuts ") {
+        Some(start) => {
+            let range = numbers_after(&text[start..], "┌Shortcuts ");
+            (range[0] - 1, range[1] - range[0] + 1)
+        }
+        None => (0, total_shortcuts),
+    };
+    let visible_errors = if total_errors == 0 {
+        0
+    } else {
+        let range = numbers_after(&text, "┌Errors ");
+        range[1] - range[0] + 1
+    };
+    HelpScreen {
+        total_shortcuts,
+        visible_shortcuts,
+        shortcut_offset,
+        total_errors,
+        visible_errors,
+        current_page: pages[0],
+        total_pages: pages[1],
+        summary: text,
+    }
 }
 
 fn required_string_object(field_count: usize) -> Value {
@@ -61,10 +99,8 @@ fn help_overlay_keeps_shortcuts_visible_when_no_errors_exist() {
     let mut app = build_app(schema);
 
     let viewport = Rect::new(0, 0, 140, 18);
-    app.toggle_help_overlay_for_test(viewport);
-    let snapshot = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("help overlay snapshot");
+    open_help(&mut app);
+    let snapshot = help_screen(&mut app, viewport);
 
     assert!(
         snapshot.total_shortcuts >= 10,
@@ -89,13 +125,11 @@ fn help_overlay_paginates_errors_without_hiding_shortcuts() {
     let mut app = build_app(schema);
     let viewport = Rect::new(0, 0, 140, 18);
 
-    app.handle_key_for_test(key(KeyCode::Char('s'), KeyModifiers::CONTROL))
+    app.handle_key(key(KeyCode::Char('s'), KeyModifiers::CONTROL))
         .expect("trigger validation");
-    app.toggle_help_overlay_for_test(viewport);
+    open_help(&mut app);
 
-    let first_page = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("first help page");
+    let first_page = help_screen(&mut app, viewport);
     assert!(
         first_page.total_shortcuts >= 10,
         "shortcuts should stay visible on every page"
@@ -111,11 +145,9 @@ fn help_overlay_paginates_errors_without_hiding_shortcuts() {
     assert_eq!(first_page.current_page, 1);
     assert_eq!(first_page.total_pages, 2);
 
-    app.handle_key_for_test(key(KeyCode::Tab, KeyModifiers::NONE))
+    app.handle_key(key(KeyCode::Tab, KeyModifiers::NONE))
         .expect("next help page");
-    let second_page = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("second help page");
+    let second_page = help_screen(&mut app, viewport);
     assert_eq!(
         second_page.total_shortcuts, first_page.total_shortcuts,
         "shortcut count should not change"
@@ -138,21 +170,17 @@ fn help_overlay_error_page_size_tracks_terminal_height() {
 
     let mut short_app = build_app(schema.clone());
     short_app
-        .handle_key_for_test(key(KeyCode::Char('s'), KeyModifiers::CONTROL))
+        .handle_key(key(KeyCode::Char('s'), KeyModifiers::CONTROL))
         .expect("trigger validation");
-    short_app.toggle_help_overlay_for_test(short_viewport);
-    let short_page = short_app
-        .help_overlay_snapshot_for_test(short_viewport)
-        .expect("short viewport page");
+    open_help(&mut short_app);
+    let short_page = help_screen(&mut short_app, short_viewport);
 
     let mut tall_app = build_app(schema);
     tall_app
-        .handle_key_for_test(key(KeyCode::Char('s'), KeyModifiers::CONTROL))
+        .handle_key(key(KeyCode::Char('s'), KeyModifiers::CONTROL))
         .expect("trigger validation");
-    tall_app.toggle_help_overlay_for_test(tall_viewport);
-    let tall_page = tall_app
-        .help_overlay_snapshot_for_test(tall_viewport)
-        .expect("tall viewport page");
+    open_help(&mut tall_app);
+    let tall_page = help_screen(&mut tall_app, tall_viewport);
 
     assert_eq!(short_page.total_errors, 24);
     assert_eq!(tall_page.total_errors, 24);
@@ -177,21 +205,17 @@ fn help_overlay_shortcuts_can_scroll_on_short_terminals() {
     let mut app = build_app(schema);
     let viewport = Rect::new(0, 0, 140, 14);
 
-    app.toggle_help_overlay_for_test(viewport);
-    let before = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("initial help snapshot");
+    open_help(&mut app);
+    let before = help_screen(&mut app, viewport);
     assert!(
         before.visible_shortcuts < before.total_shortcuts,
         "short terminal should clip the shortcut table and require scrolling"
     );
     assert_eq!(before.shortcut_offset, 0);
 
-    app.handle_key_for_test(key(KeyCode::Down, KeyModifiers::NONE))
+    app.handle_key(key(KeyCode::Down, KeyModifiers::NONE))
         .expect("scroll help shortcuts down");
-    let after = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("scrolled help snapshot");
+    let after = help_screen(&mut app, viewport);
     assert_eq!(after.shortcut_offset, 1);
     assert_eq!(after.visible_shortcuts, before.visible_shortcuts);
     assert_eq!(after.total_shortcuts, before.total_shortcuts);
@@ -207,7 +231,7 @@ fn footer_help_includes_string_edit_shortcuts_for_string_fields() {
     });
     let app = build_app(schema);
 
-    let help = app.current_help_text_for_test().expect("string help");
+    let help = app.current_help_text().expect("string help");
     assert!(help.contains("Tab/Down -> Next field"));
     assert!(help.contains("Left -> Move cursor left"));
     assert!(help.contains("Right -> Move cursor right"));
@@ -224,7 +248,7 @@ fn footer_help_includes_numeric_shortcuts_for_number_fields() {
     });
     let app = build_app(schema);
 
-    let help = app.current_help_text_for_test().expect("numeric help");
+    let help = app.current_help_text().expect("numeric help");
     assert!(help.contains("Tab/Down -> Next field"));
     assert!(help.contains("Left -> Step value down"));
     assert!(help.contains("Right -> Step value up"));
@@ -242,7 +266,7 @@ fn footer_help_includes_boolean_shortcuts_for_boolean_fields() {
     });
     let app = build_app(schema);
 
-    let help = app.current_help_text_for_test().expect("boolean help");
+    let help = app.current_help_text().expect("boolean help");
     assert!(help.contains("Tab/Down -> Next field"));
     assert!(help.contains("Space/Left/Right -> Toggle boolean value"));
 }
@@ -257,7 +281,7 @@ fn footer_help_includes_enum_shortcuts_for_enum_fields() {
     });
     let app = build_app(schema);
 
-    let help = app.current_help_text_for_test().expect("enum help");
+    let help = app.current_help_text().expect("enum help");
     assert!(help.contains("Tab/Down -> Next field"));
     assert!(help.contains("Up/Left -> Previous enum option"));
     assert!(help.contains("Down/Right -> Next enum option"));
@@ -273,9 +297,9 @@ fn popup_help_uses_popup_keymap_context() {
     });
     let mut app = build_app(schema);
 
-    app.handle_key_for_test(key(KeyCode::Enter, KeyModifiers::NONE))
+    app.handle_key(key(KeyCode::Enter, KeyModifiers::NONE))
         .expect("open enum popup");
-    let help = app.current_help_text_for_test().expect("popup help");
+    let help = app.current_help_text().expect("popup help");
     assert!(help.contains("Esc -> Close popup"));
     assert!(help.contains("Up -> Select previous popup option"));
     assert!(help.contains("Down -> Select next popup option"));
@@ -293,29 +317,20 @@ fn help_overlay_error_column_supports_horizontal_scroll_with_h_and_l() {
     let mut app = build_app(schema);
     let long_message = "this validation error is intentionally long so horizontal scrolling can reveal the hidden tail of the message in the help overlay";
     assert!(
-        app.form_state_mut_for_test()
+        app.root_form_mut()
             .set_error("/name", long_message.to_string()),
         "expected test field to exist"
     );
 
-    let viewport = Rect::new(0, 0, 72, 14);
-    app.toggle_help_overlay_for_test(viewport);
-    let before = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("initial help snapshot");
-    assert_eq!(before.error_offset, 0);
-
-    app.handle_key_for_test(key(KeyCode::Char('l'), KeyModifiers::NONE))
-        .expect("scroll error text right");
-    let after = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("scrolled help snapshot");
-    assert!(after.error_offset > 0, "expected horizontal error scroll");
-
-    app.handle_key_for_test(key(KeyCode::Char('h'), KeyModifiers::NONE))
-        .expect("scroll error text left");
-    let restored = app
-        .help_overlay_snapshot_for_test(viewport)
-        .expect("restored help snapshot");
-    assert_eq!(restored.error_offset, 0);
+    open_help(&mut app);
+    let before = screen(&mut app, 72, 26);
+    assert!(before.contains("this validation error"));
+    app.handle_key(key(KeyCode::Char('l'), KeyModifiers::NONE))
+        .unwrap();
+    let after = screen(&mut app, 72, 26);
+    assert!(after.contains("his validation error"));
+    assert!(!after.contains("this validation error"));
+    app.handle_key(key(KeyCode::Char('h'), KeyModifiers::NONE))
+        .unwrap();
+    assert_eq!(screen(&mut app, 72, 26), before);
 }

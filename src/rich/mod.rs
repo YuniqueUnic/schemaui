@@ -42,7 +42,6 @@ use crate::ui_ast::{RichContent, UiAst, UiNode, UiNodeKind};
 
 /// Which palette a diagram is rendered in. Deliberately two-valued: the
 /// themes are the frontend's light/dark pair, not Mermaid's zoo.
-#[cfg(feature = "mermaid")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagramTheme {
     Light,
@@ -63,13 +62,7 @@ pub fn render_diagram(source: &str, theme: DiagramTheme) -> Result<RenderedSvg, 
             source.len()
         ));
     }
-    mermaid::render_variant(
-        source,
-        match theme {
-            DiagramTheme::Light => mermaid::Variant::Light,
-            DiagramTheme::Dark => mermaid::Variant::Dark,
-        },
-    )
+    mermaid::render_variant(source, theme)
 }
 /// Upper bound for one rich-content source, enforced where untrusted input
 /// enters: the schema builder for authored content, the render endpoint for
@@ -107,9 +100,31 @@ pub fn collect_assets(ast: &UiAst) -> Option<RichAssets> {
 /// Render one declared content, or `None` when this build cannot render that
 /// kind at all — an absent capability, reported by leaving the entry out.
 pub(crate) fn render(content: &RichContent) -> Option<RichAsset> {
+    render_for(content, None)
+}
+
+/// A fixed palette produces a single SVG. Sessions that support theme
+/// switching request both variants with `None`.
+pub(crate) fn render_for(
+    content: &RichContent,
+    palette: Option<DiagramTheme>,
+) -> Option<RichAsset> {
+    #[cfg(not(feature = "mermaid"))]
+    let _ = palette;
+    if content.source().len() > MAX_SOURCE_BYTES {
+        return Some(RichAsset::Failed {
+            message: format!("source exceeds {MAX_SOURCE_BYTES} bytes"),
+        });
+    }
     match content {
         #[cfg(feature = "mermaid")]
-        RichContent::Mermaid { source } => Some(mermaid::render_asset(source)),
+        RichContent::Mermaid { source } => Some(match palette {
+            None => mermaid::render_asset(source),
+            Some(theme) => match mermaid::render_variant(source, theme) {
+                Ok(svg) => RichAsset::Svg { svg },
+                Err(message) => RichAsset::Failed { message },
+            },
+        }),
         #[cfg(not(feature = "mermaid"))]
         RichContent::Mermaid { .. } => None,
 

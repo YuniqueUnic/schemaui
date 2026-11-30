@@ -1,42 +1,31 @@
 use super::*;
 
 impl App {
-    pub(super) fn draw(&mut self, frame: &mut ratatui::Frame<'_>) {
+    pub(crate) fn draw(&mut self, frame: &mut ratatui::Frame<'_>) {
         let time_remaining = self.time_remaining();
         self.refresh_help_overlay_pages(frame.area());
-        if let Some(viewer) = &mut self.content_viewer {
-            viewer.render(frame, time_remaining, self.help_overlay.is_none());
-            if let Some(state) = &self.help_overlay
-                && let Some(page) = state.pages.get(state.page)
-            {
-                view::components::render_help_overlay(
-                    frame,
-                    HelpOverlayRender {
-                        page,
-                        shortcut_offset: state.shortcut_offset,
-                        error_offset: state.error_offset,
-                    },
-                );
+        match &self.modal {
+            Modal::Content(content) => {
+                content.viewer.draw(frame, time_remaining);
+                return;
             }
-            return;
+            Modal::Help {
+                content: Some(content),
+                panel,
+            } => {
+                content.viewer.draw_text(frame, time_remaining);
+                if let Some(help) = panel.as_render() {
+                    view::components::render_help_overlay(frame, help);
+                }
+                return;
+            }
+            _ => {}
         }
         let help = self.current_help_text();
         let form_dirty = self.form_state.is_dirty();
 
-        let help_overlay_render = self.help_overlay.as_ref().and_then(|state| {
-            if state.pages.is_empty() {
-                return None;
-            }
-            let total = state.pages.len();
-            let idx = state.page.min(total.saturating_sub(1));
-            let page = &state.pages[idx];
-            Some(HelpOverlayRender {
-                page,
-                shortcut_offset: state.shortcut_offset,
-                error_offset: state.error_offset,
-            })
-        });
-
+        let help_overlay_render = self.modal.help().and_then(HelpOverlayState::as_render);
+        let popup = self.modal.popup().map(|popup| popup.state.as_render());
         if let Some(editor) = self.overlay_stack.last_mut() {
             let child = editor
                 .form_state()
@@ -67,7 +56,7 @@ impl App {
                     global_errors: &self.global_errors,
                     focus_label,
                     session_title: self.session_title.as_deref(),
-                    popup: self.popup.as_ref().map(|popup| popup.state.as_render()),
+                    popup,
                     composite_overlay: Some(overlay_meta),
                     help_overlay: help_overlay_render,
                     time_remaining,
@@ -93,11 +82,21 @@ impl App {
                 global_errors: &self.global_errors,
                 focus_label,
                 session_title: self.session_title.as_deref(),
-                popup: self.popup.as_ref().map(|popup| popup.state.as_render()),
+                popup,
                 composite_overlay: None,
                 help_overlay: help_overlay_render,
                 time_remaining,
             },
         );
+    }
+}
+
+impl HelpOverlayState {
+    fn as_render(&self) -> Option<HelpOverlayRender<'_>> {
+        Some(HelpOverlayRender {
+            page: self.pages.get(self.page)?,
+            shortcut_offset: self.shortcut_offset,
+            error_offset: self.error_offset,
+        })
     }
 }

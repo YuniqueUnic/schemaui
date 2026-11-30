@@ -5,7 +5,7 @@ use ratatui::{
 
 use crate::ui_ast::RichContent;
 
-use super::fields::text_layout::wrap_preserving_spaces;
+use crate::tui::text::wrap_preserving_spaces;
 
 pub(crate) fn preview_lines(content: &RichContent, width: u16, limit: usize) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(Span::styled(

@@ -65,7 +65,10 @@ impl ScalarArrayState {
                 entry_schema,
                 item_kind: kind.clone(),
                 item_presentation: NodePresentation {
-                    multiline: schema.presentation.multiline,
+                    control: schema
+                        .presentation
+                        .control
+                        .filter(|_| schema.presentation.is_multiline()),
                     enum_details: schema.presentation.enum_details.clone(),
                     ..Default::default()
                 },

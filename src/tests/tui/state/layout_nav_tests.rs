@@ -73,7 +73,7 @@ fn build_form_and_layout() -> (FormState, UiLayout) {
         sections: vec![ops_cache],
     };
 
-    let form = FormState::from_roots_for_test(vec![root_runtime, root_ops]);
+    let form = FormState::from_roots(vec![root_runtime, root_ops]);
 
     let layout = UiLayout {
         roots: vec![

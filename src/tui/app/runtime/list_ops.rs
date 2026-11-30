@@ -1,4 +1,4 @@
-use super::{App, overlay::OverlayHost};
+use super::{App, Modal, overlay::OverlayHost};
 use crate::tui::state::CompositePopupData;
 
 #[derive(Clone)]
@@ -79,7 +79,7 @@ impl App {
             popup.options,
             popup.selected,
         );
-        self.popup = Some(AppPopup {
+        self.modal = Modal::Popup(AppPopup {
             owner: PopupOwner::VariantSelector { target },
             state,
         });

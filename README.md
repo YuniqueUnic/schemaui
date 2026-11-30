@@ -547,8 +547,8 @@ Kitty/Ghostty use Kitty graphics, iTerm2/WezTerm/Rio use iTerm2 graphics, and
 recognised foot/mlterm terminals use Sixel. This replaces the low-resolution
 half-block renderer. Previews start in **Fit** mode, centred on both axes;
 oversized images scroll after zooming in. Zooming rasterises the visible SVG
-region at the terminal's cell pixel size, not a scaled-up thumbnail. Mermaid
-uses a high-contrast dark preview.
+region at the terminal's cell pixel size, not a scaled-up thumbnail. SVG and
+Mermaid share a light canvas, with the light diagram palette used for Mermaid.
 
 SVG preparation, system-font loading, rasterisation and encoding run on one
 session-owned worker. Pending image work is replaced by the latest requested

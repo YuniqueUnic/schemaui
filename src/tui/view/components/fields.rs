@@ -13,9 +13,10 @@ mod details;
 mod summaries;
 pub(crate) mod text_layout;
 
+use crate::tui::text::wrap_preserving_spaces;
 pub(crate) use details::{error_lines, meta_lines};
 use summaries::{composite_selector_lines, composite_summary_lines, repeatable_summary_lines};
-use text_layout::{wrap_preserving_spaces, wrapped_cursor_position};
+use text_layout::wrapped_cursor_position;
 
 pub fn render_fields(
     frame: &mut Frame<'_>,
@@ -162,9 +163,9 @@ fn build_field_render(
     lines.extend(value_panel);
     lines.extend(controls::control_lines(field, is_selected, text_width));
     lines.extend(meta_lines(field, is_selected, text_width));
-    if let Some(content) = &field.schema.presentation.content {
+    for content in field.content() {
         lines.extend(super::rich::preview_lines(
-            content,
+            content.as_ref(),
             text_width,
             if is_selected { 5 } else { 2 },
         ));

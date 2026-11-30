@@ -61,14 +61,7 @@ impl FormState {
                 });
             }
         }
-        let mut state = Self {
-            roots,
-            ui: UiStores::new(),
-            layout_nav: None,
-            document: None,
-        };
-        state.normalize_focus();
-        state
+        Self::from_roots(roots)
     }
 
     pub fn from_sections(
@@ -77,23 +70,15 @@ impl FormState {
         root_description: Option<String>,
         sections: Vec<SectionState>,
     ) -> Self {
-        let mut state = Self {
-            roots: vec![RootSectionState {
-                id: root_id.into(),
-                title: root_title.into(),
-                description: root_description,
-                sections,
-            }],
-            ui: UiStores::new(),
-            layout_nav: None,
-            document: None,
-        };
-        state.normalize_focus();
-        state
+        Self::from_roots(vec![RootSectionState {
+            id: root_id.into(),
+            title: root_title.into(),
+            description: root_description,
+            sections,
+        }])
     }
 
-    #[cfg(all(test, feature = "json"))]
-    pub(crate) fn from_roots_for_test(roots: Vec<RootSectionState>) -> Self {
+    pub(crate) fn from_roots(roots: Vec<RootSectionState>) -> Self {
         let mut state = Self {
             roots,
             ui: UiStores::new(),
@@ -206,7 +191,7 @@ impl FormState {
         entries
     }
 
-    fn iter_sections(&self) -> impl Iterator<Item = &SectionState> {
+    pub(super) fn iter_sections(&self) -> impl Iterator<Item = &SectionState> {
         self.roots.iter().flat_map(|root| root.sections.iter())
     }
 

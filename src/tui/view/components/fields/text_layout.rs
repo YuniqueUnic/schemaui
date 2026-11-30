@@ -4,47 +4,7 @@ use ratatui::{
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-pub(crate) fn wrap_preserving_spaces(text: &str, width: usize) -> Vec<String> {
-    if width == 0 {
-        return vec![text.to_string()];
-    }
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    let mut current_width = 0usize;
-    for ch in text.chars() {
-        if ch == '\n' {
-            lines.push(current);
-            current = String::new();
-            current_width = 0;
-            continue;
-        }
-        if ch == '\t' {
-            for _ in 0..4 {
-                if current_width == width {
-                    lines.push(current);
-                    current = String::new();
-                    current_width = 0;
-                }
-                current.push(' ');
-                current_width += 1;
-            }
-            continue;
-        }
-        let ch_width = UnicodeWidthChar::width(ch).unwrap_or(0);
-        if current_width + ch_width > width && !current.is_empty() {
-            lines.push(current);
-            current = String::new();
-            current_width = 0;
-        }
-        current.push(ch);
-        current_width += ch_width;
-    }
-    lines.push(current);
-    if lines.is_empty() {
-        lines.push(String::new());
-    }
-    lines
-}
+use crate::tui::text::wrap_preserving_spaces;
 
 pub(crate) fn wrapped_cursor_position(
     text: &str,

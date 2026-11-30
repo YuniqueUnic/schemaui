@@ -13,9 +13,27 @@ use super::super::options::{ImageCellSize, ImageProtocol};
 // The panic hook runs before TerminalGuard is dropped, so it needs the same lease.
 static KITTY_IMAGE: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NativeProtocol {
+    Kitty,
+    Iterm2,
+    Sixel,
+}
+
+impl std::fmt::Display for NativeProtocol {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let option = match self {
+            Self::Kitty => ImageProtocol::Kitty,
+            Self::Iterm2 => ImageProtocol::Iterm2,
+            Self::Sixel => ImageProtocol::Sixel,
+        };
+        std::fmt::Display::fmt(&option, formatter)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct GraphicsOutput {
-    pub protocol: ImageProtocol,
+    pub protocol: NativeProtocol,
     pub is_tmux: bool,
     pub kitty_id: u32,
     cell_size: Option<ImageCellSize>,
@@ -26,9 +44,15 @@ impl GraphicsOutput {
         requested: ImageProtocol,
         cell_size: Option<ImageCellSize>,
     ) -> Result<Self, String> {
-        if requested == ImageProtocol::Source {
-            return Err("Image preview is disabled; showing source.".into());
-        }
+        let requested = match requested {
+            ImageProtocol::Kitty => Some(NativeProtocol::Kitty),
+            ImageProtocol::Iterm2 => Some(NativeProtocol::Iterm2),
+            ImageProtocol::Sixel => Some(NativeProtocol::Sixel),
+            ImageProtocol::Auto => None,
+            ImageProtocol::Source => {
+                return Err("Image preview is disabled; showing source.".into());
+            }
+        };
         if !io::stderr().is_terminal() {
             return Err(
                 "Native image preview requires a terminal on stderr; showing source.".into(),
@@ -47,20 +71,17 @@ impl GraphicsOutput {
                 "Native image passthrough through screen is not supported; showing source.".into(),
             );
         }
-        let protocol = if requested != ImageProtocol::Auto {
-            requested
-        } else if is_tmux || is_screen {
-            return Err(
-                "Native images through tmux/screen were not confirmed; showing source. Passthrough settings were not changed. Select --image-protocol only if your existing setup supports it."
-                    .into(),
-            );
-        } else {
-            select_protocol(&program, &term)?
+        let protocol = match requested {
+            Some(protocol) => protocol,
+            None if is_tmux || is_screen => return Err(
+                "Native images through tmux/screen were not confirmed; showing source. Passthrough settings were not changed. Select --image-protocol only if your existing setup supports it.".into(),
+            ),
+            None => select_protocol(&program, &term)?,
         };
-        if is_tmux && protocol == ImageProtocol::Sixel {
+        if is_tmux && protocol == NativeProtocol::Sixel {
             return Err("Sixel passthrough through tmux is not supported; showing source.".into());
         }
-        let kitty_id = if protocol == ImageProtocol::Kitty {
+        let kitty_id = if protocol == NativeProtocol::Kitty {
             (RandomState::new().hash_one((std::process::id(), Instant::now())) as u32).max(1)
         } else {
             0
@@ -95,29 +116,29 @@ impl GraphicsOutput {
     }
 
     pub fn arm_cleanup(self) {
-        if self.protocol == ImageProtocol::Kitty {
+        if self.protocol == NativeProtocol::Kitty {
             let lease = u64::from(self.kitty_id) | (u64::from(self.is_tmux) << 32);
             KITTY_IMAGE.store(lease, Ordering::SeqCst);
         }
     }
 }
 
-fn select_protocol(program: &str, term: &str) -> Result<ImageProtocol, String> {
+fn select_protocol(program: &str, term: &str) -> Result<NativeProtocol, String> {
     let unconfirmed = || {
         "Could not automatically identify a native image protocol; showing source. Use --image-protocol kitty|iterm2|sixel if your terminal supports it."
             .to_string()
     };
     let program_protocol = match program {
         "" => None,
-        "ghostty" | "kitty" => Some(ImageProtocol::Kitty),
-        "iTerm.app" | "WezTerm" | "rio" => Some(ImageProtocol::Iterm2),
+        "ghostty" | "kitty" => Some(NativeProtocol::Kitty),
+        "iTerm.app" | "WezTerm" | "rio" => Some(NativeProtocol::Iterm2),
         _ => return Err(unconfirmed()),
     };
     let term_protocol = match term {
-        "xterm-kitty" | "xterm-ghostty" => Some(ImageProtocol::Kitty),
-        "wezterm" => Some(ImageProtocol::Iterm2),
+        "xterm-kitty" | "xterm-ghostty" => Some(NativeProtocol::Kitty),
+        "wezterm" => Some(NativeProtocol::Iterm2),
         "foot" | "foot-extra" | "foot-direct" | "mlterm" | "mlterm-256color" => {
-            Some(ImageProtocol::Sixel)
+            Some(NativeProtocol::Sixel)
         }
         _ => None,
     };
@@ -127,8 +148,8 @@ fn select_protocol(program: &str, term: &str) -> Result<ImageProtocol, String> {
     let nonempty = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
     let conflicting = program_protocol.is_some_and(|value| value != protocol)
         || term_protocol.is_some_and(|value| value != protocol)
-        || (nonempty("KITTY_WINDOW_ID") && protocol != ImageProtocol::Kitty)
-        || (nonempty("ITERM_SESSION_ID") && protocol != ImageProtocol::Iterm2);
+        || (nonempty("KITTY_WINDOW_ID") && protocol != NativeProtocol::Kitty)
+        || (nonempty("ITERM_SESSION_ID") && protocol != NativeProtocol::Iterm2);
     if conflicting {
         return Err(
             "Terminal image hints conflict; showing source. Select --image-protocol explicitly if your terminal supports it."
@@ -139,7 +160,12 @@ fn select_protocol(program: &str, term: &str) -> Result<ImageProtocol, String> {
 }
 
 pub(super) fn clear_image(writer: &mut impl Write) -> io::Result<()> {
-    delete_image(writer, KITTY_IMAGE.load(Ordering::SeqCst))
+    let lease = KITTY_IMAGE.load(Ordering::SeqCst);
+    delete_image(writer, lease)?;
+    if lease != 0 {
+        let _ = KITTY_IMAGE.compare_exchange(lease, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+    Ok(())
 }
 
 pub(super) fn restore() {

@@ -9,14 +9,18 @@ use ratatui::{
 use ratatui_image::{Image, protocol::Protocol};
 
 use crate::{
-    tui::app::options::{ImageCellSize, ImageProtocol},
+    tui::app::{
+        input::KeyAction,
+        options::{ImageCellSize, ImageProtocol},
+        terminal::graphics::{GraphicsOutput, NativeProtocol},
+    },
     ui_ast::RichContent,
 };
 
-use super::{
-    GraphicsOutput, raster_budget,
-    viewport::{ImageRegion, ImageViewport, ViewportAction},
-};
+use viewport::{ImageRegion, ImageViewport, ViewportAction};
+
+mod raster_budget;
+mod viewport;
 
 mod raster;
 mod worker;
@@ -30,17 +34,22 @@ const MAX_PENDING_VIEWPORT_ACTIONS: usize = 1024;
 // ratatui-image 11.1 encodes Kitty placeholder coordinates with 297 diacritics.
 const KITTY_VIEWPORT_EDGE: u16 = 297;
 
-#[derive(Default)]
-pub(super) struct ImageRenderer {
+pub(crate) struct ContentRenderer {
+    output: Result<GraphicsOutput, String>,
     worker: Option<Result<ImageWorker, String>>,
 }
 
-impl ImageRenderer {
-    pub fn render(
-        &mut self,
-        content: &RichContent,
-        output: GraphicsOutput,
-    ) -> Result<ImagePreview, String> {
+impl ContentRenderer {
+    pub fn new(protocol: ImageProtocol, cell_size: Option<ImageCellSize>) -> Self {
+        Self {
+            output: GraphicsOutput::detect(protocol, cell_size),
+            worker: None,
+        }
+    }
+
+    pub(super) fn open(&mut self, content: &RichContent) -> Result<ImagePreview, String> {
+        let output = *self.output.as_ref().map_err(Clone::clone)?;
+        output.cell_size()?;
         let worker = self
             .worker
             .get_or_insert_with(ImageWorker::new)
@@ -55,7 +64,7 @@ impl ImageRenderer {
             output,
             worker,
             target: None,
-            state: ImageState::Empty,
+            state: ImageState::Unprepared,
         })
     }
 }
@@ -72,7 +81,8 @@ struct EncodedFrame {
 }
 
 enum ImageState {
-    Empty,
+    Unprepared,
+    Idle,
     Preparing {
         id: u64,
     },
@@ -102,8 +112,15 @@ impl Drop for ImagePreview {
 }
 
 impl ImagePreview {
-    pub fn protocol(&self) -> ImageProtocol {
-        self.output.protocol
+    pub fn has_frame(&self) -> bool {
+        matches!(
+            self.state,
+            ImageState::Ready(_)
+                | ImageState::Rendering {
+                    previous: Some(_),
+                    ..
+                }
+        )
     }
 
     pub fn pending(&self) -> bool {
@@ -114,29 +131,33 @@ impl ImagePreview {
     }
 
     pub fn description(&self) -> String {
-        self.viewport
+        let scale = self
+            .viewport
             .as_ref()
-            .map_or_else(|| "fit".into(), ImageViewport::description)
+            .map_or_else(|| "fit".into(), ImageViewport::description);
+        format!(
+            "{} · native {} pixels · {} · i/o zoom · f fit · arrows pan",
+            if self.pending() {
+                "Rendering"
+            } else {
+                "Preview"
+            },
+            self.output.protocol,
+            scale
+        )
     }
 
-    pub fn scroll(&mut self, horizontal: i32, vertical: i32, page: bool) {
-        self.apply(ViewportAction::Pan(horizontal, vertical, page));
-    }
-
-    pub fn zoom(&mut self, delta: i32) {
-        self.apply(ViewportAction::Zoom(delta));
-    }
-
-    pub fn fit(&mut self) {
-        self.apply(ViewportAction::Fit);
-    }
-
-    pub fn home(&mut self) {
-        self.apply(ViewportAction::Home);
-    }
-
-    pub fn end(&mut self) {
-        self.apply(ViewportAction::End);
+    pub fn navigate(&mut self, action: KeyAction) {
+        let movement = match action {
+            KeyAction::ContentScroll(x, y) => ViewportAction::Pan(x, y, false),
+            KeyAction::ContentPage(y) => ViewportAction::Pan(0, y, true),
+            KeyAction::ContentZoom(delta) => ViewportAction::Zoom(delta),
+            KeyAction::ContentFit => ViewportAction::Fit,
+            KeyAction::ContentHome => ViewportAction::Home,
+            KeyAction::ContentEnd => ViewportAction::End,
+            _ => return,
+        };
+        self.apply(movement);
     }
 
     fn apply(&mut self, action: ViewportAction) {
@@ -158,17 +179,29 @@ impl ImagePreview {
         }
     }
 
-    pub fn suspend(&mut self) {
+    // The terminal removes Kitty data while another modal or the source is on
+    // screen. That protocol transmits an encoded frame only once.
+    pub fn hide(&mut self) {
+        self.suspend();
+        if self.output.protocol == NativeProtocol::Kitty {
+            self.invalidate();
+        }
+    }
+
+    fn suspend(&mut self) {
         match self.state {
-            ImageState::Preparing { id } | ImageState::Rendering { id, .. } => {
+            ImageState::Preparing { id } => {
                 self.worker.cancel(id);
-                let state = std::mem::replace(&mut self.state, ImageState::Empty);
+                self.state = ImageState::Unprepared;
+            }
+            ImageState::Rendering { id, .. } => {
+                self.worker.cancel(id);
                 if let ImageState::Rendering {
-                    previous: Some(previous),
+                    previous: Some(frame),
                     ..
-                } = state
+                } = std::mem::replace(&mut self.state, ImageState::Idle)
                 {
-                    self.state = ImageState::Ready(previous);
+                    self.state = ImageState::Ready(frame);
                 }
                 self.target = None;
             }
@@ -177,15 +210,15 @@ impl ImagePreview {
     }
 
     pub fn invalidate(&mut self) {
-        self.target = None;
-        // Preparation has no terminal geometry or encoded placement to invalidate.
-        if !matches!(self.state, ImageState::Preparing { .. }) {
+        // Preparation is independent of terminal geometry.
+        if self.viewport.is_some() {
             self.suspend();
-            self.state = ImageState::Empty;
+            self.target = None;
+            self.state = ImageState::Idle;
         }
     }
 
-    pub fn render(&mut self, frame: &mut Frame<'_>, area: Rect) -> Result<(), String> {
+    pub fn poll(&mut self, screen: Rect, area: Rect) -> Result<(), String> {
         let geometry = self.output.cell_size().and_then(|cell| {
             self.bounded_viewport(area.inner(Margin::new(1, 1)), cell)
                 .map(|viewport| (viewport, cell))
@@ -210,32 +243,26 @@ impl ImagePreview {
             && self
                 .target
                 .as_ref()
-                .is_some_and(|target| target.viewport != *image || target.frame != frame.area())
+                .is_some_and(|target| target.viewport != *image || target.frame != screen)
         {
             self.suspend();
         }
         self.receive(available, cell);
-        let viewport = if let Some(image) = &self.viewport {
-            viewport.centered(
-                Constraint::Length(image.available().width),
-                Constraint::Length(image.available().height),
-            )
-        } else {
-            viewport
-        };
+        if let ImageState::Failed(error) = &self.state {
+            return Err(error.clone());
+        }
         if let Some(image) = &self.viewport {
             let target = ImageTarget {
                 viewport: image.clone(),
-                frame: frame.area(),
+                frame: screen,
             };
             if self.target.as_ref() != Some(&target) {
                 self.suspend();
-                let previous = match std::mem::replace(&mut self.state, ImageState::Empty) {
+                let previous = match std::mem::replace(&mut self.state, ImageState::Idle) {
                     ImageState::Ready(previous) => Some(previous),
                     _ => None,
                 };
                 let id = self.worker.submit(ImageWork::Render(RasterInput {
-                    content: self.content.clone(),
                     viewport: target.viewport.clone(),
                     available,
                     cell,
@@ -244,15 +271,34 @@ impl ImagePreview {
                 self.target = Some(target);
                 self.state = ImageState::Rendering { id, previous };
             }
-        } else if matches!(self.state, ImageState::Empty) {
+        } else if matches!(self.state, ImageState::Unprepared) {
             let id = self.worker.submit(ImageWork::Prepare(self.content.clone()));
             self.state = ImageState::Preparing { id };
         }
+        Ok(())
+    }
+
+    pub fn draw(&self, frame: &mut Frame<'_>, area: Rect) {
+        let (Some((available, _)), Some(image)) = (self.geometry, &self.viewport) else {
+            return;
+        };
+        if area.inner(Margin::new(1, 1)).is_empty() {
+            return;
+        }
+        let viewport = area
+            .inner(Margin::new(1, 1))
+            .centered(
+                Constraint::Length(available.width),
+                Constraint::Length(available.height),
+            )
+            .centered(
+                Constraint::Length(image.available().width),
+                Constraint::Length(image.available().height),
+            );
         let encoded = match &self.state {
             ImageState::Ready(encoded) => Some(encoded),
             ImageState::Rendering { previous, .. } => previous.as_ref(),
-            ImageState::Failed(error) => return Err(error.clone()),
-            ImageState::Empty | ImageState::Preparing { .. } => None,
+            _ => None,
         };
         if let Some(encoded) = encoded {
             let image_area = viewport.centered(
@@ -262,9 +308,6 @@ impl ImagePreview {
             self.output.arm_cleanup();
             frame.render_widget(Image::new(&encoded.protocol), image_area);
         }
-        let Some(image) = &self.viewport else {
-            return Ok(());
-        };
         let region = image.region();
         for (maximum, position, visible, orientation) in [
             (
@@ -294,7 +337,6 @@ impl ImagePreview {
                 );
             }
         }
-        Ok(())
     }
 
     fn receive(&mut self, available: Size, cell: ImageCellSize) {
@@ -312,7 +354,7 @@ impl ImagePreview {
                 }
                 viewport.resize(available, cell);
                 self.viewport = Some(viewport);
-                ImageState::Empty
+                ImageState::Idle
             }
             Ok(ImageResult::Rendered(output)) => {
                 if let Some(viewport) = &mut self.viewport {
@@ -334,7 +376,7 @@ impl ImagePreview {
         if area.is_empty() {
             return Ok(area);
         }
-        let coordinate_limit = if self.output.protocol == ImageProtocol::Kitty {
+        let coordinate_limit = if self.output.protocol == NativeProtocol::Kitty {
             KITTY_VIEWPORT_EDGE
         } else {
             u16::MAX

@@ -2,7 +2,7 @@ use std::fmt;
 
 use resvg::{tiny_skia, usvg};
 
-use crate::tui::app::options::ImageProtocol;
+use crate::tui::app::terminal::graphics::NativeProtocol;
 
 const MAX_RASTER_BYTES: u64 = 128 * 1024 * 1024;
 const ENCODER_WORKSPACE: u64 = 1024 * 1024;
@@ -28,19 +28,18 @@ impl fmt::Display for RasterError {
     }
 }
 
-pub(super) fn pixel_limit(protocol: ImageProtocol, is_tmux: bool) -> u64 {
+pub(super) fn pixel_limit(protocol: NativeProtocol, is_tmux: bool) -> u64 {
     (MAX_RASTER_BYTES - ENCODER_WORKSPACE) / encoding_bytes_per_pixel(protocol, is_tmux)
 }
 
 // Estimates for the pinned encoders include RGBA copies, growing encoded strings
 // and terminal cells. Compression reduces actual wire size, not this allowance.
-fn encoding_bytes_per_pixel(protocol: ImageProtocol, is_tmux: bool) -> u64 {
+fn encoding_bytes_per_pixel(protocol: NativeProtocol, is_tmux: bool) -> u64 {
     match protocol {
-        ImageProtocol::Kitty if is_tmux => 40,
-        ImageProtocol::Kitty => 32,
-        ImageProtocol::Iterm2 => 36,
-        ImageProtocol::Sixel => 192,
-        ImageProtocol::Auto | ImageProtocol::Source => 64,
+        NativeProtocol::Kitty if is_tmux => 40,
+        NativeProtocol::Kitty => 32,
+        NativeProtocol::Iterm2 => 36,
+        NativeProtocol::Sixel => 192,
     }
 }
 
@@ -48,7 +47,7 @@ pub(super) fn check(
     tree: &usvg::Tree,
     size: tiny_skia::IntSize,
     transform: tiny_skia::Transform,
-    protocol: ImageProtocol,
+    protocol: NativeProtocol,
     is_tmux: bool,
 ) -> Result<(), RasterError> {
     // Check geometry before requesting lazy bounding boxes, which can stroke paths.

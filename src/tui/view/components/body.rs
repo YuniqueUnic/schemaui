@@ -70,14 +70,13 @@ fn build_root_tabs_view(form_state: &FormState) -> Option<RootTabsView> {
     if form_state.roots.is_empty() {
         return None;
     }
+    let visible = form_state.visible_root_indices();
     Some(RootTabsView {
-        titles: form_state
-            .visible_root_indices()
+        titles: visible
             .iter()
             .map(|index| form_state.roots[*index].title.clone())
             .collect(),
-        selected: form_state
-            .visible_root_indices()
+        selected: visible
             .iter()
             .position(|index| *index == form_state.root_index())
             .unwrap_or(0),
@@ -86,9 +85,9 @@ fn build_root_tabs_view(form_state: &FormState) -> Option<RootTabsView> {
 
 fn build_section_tabs_view(form_state: &FormState) -> Option<SectionTabsView> {
     let root = form_state.active_root()?;
+    let visible = form_state.visible_section_indices();
     Some(SectionTabsView {
-        titles: form_state
-            .visible_section_indices()
+        titles: visible
             .iter()
             .map(|index| {
                 let section = &root.sections[*index];
@@ -99,8 +98,7 @@ fn build_section_tabs_view(form_state: &FormState) -> Option<SectionTabsView> {
                 }
             })
             .collect(),
-        selected: form_state
-            .visible_section_indices()
+        selected: visible
             .iter()
             .position(|index| *index == form_state.section_index())
             .unwrap_or(0),
