@@ -5,7 +5,7 @@ use ratatui::layout::Size;
 use ratatui_image::protocol::{Protocol, iterm2::Iterm2, kitty::Kitty, sixel::Sixel};
 use resvg::{tiny_skia, usvg};
 
-use crate::{rich::RenderedSvg, tui::app::options::ImageCellSize};
+use crate::{rich::images::ResolvedFigure, tui::app::options::ImageCellSize};
 
 use super::{
     GraphicsOutput, NativeProtocol,
@@ -27,13 +27,15 @@ pub(super) struct RasterOutput {
 }
 
 enum RasterSource {
-    Vector(usvg::Tree),
+    Vector(Box<usvg::Tree>),
+    Bitmap(tiny_skia::Pixmap),
 }
 
 impl RasterSource {
     fn pixel_size(&self) -> (f32, f32) {
         match self {
             Self::Vector(tree) => (tree.size().width(), tree.size().height()),
+            Self::Bitmap(bitmap) => (bitmap.width() as f32, bitmap.height() as f32),
         }
     }
 
@@ -44,6 +46,12 @@ impl RasterSource {
         output: GraphicsOutput,
     ) -> Result<(), RasterError> {
         match self {
+            Self::Bitmap(bitmap) => raster_budget::check_bitmap(
+                bitmap.data().len(),
+                size,
+                output.protocol,
+                output.is_tmux,
+            ),
             Self::Vector(tree) => {
                 raster_budget::check(tree, size, transform, output.protocol, output.is_tmux)
             }
@@ -54,6 +62,17 @@ impl RasterSource {
         pixels.fill(tiny_skia::Color::WHITE);
         match self {
             Self::Vector(tree) => resvg::render(tree, transform, &mut pixels.as_mut()),
+            Self::Bitmap(bitmap) => pixels.draw_pixmap(
+                0,
+                0,
+                bitmap.as_ref(),
+                &tiny_skia::PixmapPaint {
+                    quality: tiny_skia::FilterQuality::Bilinear,
+                    ..Default::default()
+                },
+                transform,
+                None,
+            ),
         }
     }
 }
@@ -67,10 +86,11 @@ pub(super) struct Rasterizer {
 impl Rasterizer {
     pub fn prepare(
         &mut self,
-        svg: RenderedSvg,
+        figure: ResolvedFigure,
         current: &impl Fn() -> bool,
     ) -> Result<Option<(f32, f32)>, String> {
-        self.source = self.parse(svg, current)?;
+        self.source = None;
+        self.source = self.parse(figure, current)?;
         Ok(self.source.as_ref().map(RasterSource::pixel_size))
     }
 
@@ -149,12 +169,32 @@ impl Rasterizer {
 
     fn parse(
         &mut self,
-        svg: RenderedSvg,
+        figure: ResolvedFigure,
         current: &impl Fn() -> bool,
     ) -> Result<Option<RasterSource>, String> {
         if !current() {
             return Ok(None);
         }
+        let svg = match figure {
+            ResolvedFigure::Svg(svg) => svg,
+            ResolvedFigure::Bitmap(bitmap) => {
+                let pixels = image::load_from_memory(&bitmap.encoded.bytes)
+                    .map_err(|e| format!("Invalid image: {e}"))?
+                    .into_rgba8();
+                let mut bytes = pixels.into_raw();
+                for pixel in bytes.chunks_exact_mut(4) {
+                    let alpha = u16::from(pixel[3]);
+                    for channel in &mut pixel[..3] {
+                        *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+                    }
+                }
+                let size = tiny_skia::IntSize::from_wh(bitmap.width, bitmap.height)
+                    .ok_or("Invalid image dimensions")?;
+                let pixmap =
+                    tiny_skia::Pixmap::from_vec(bytes, size).ok_or("Invalid raster data")?;
+                return Ok(current().then_some(RasterSource::Bitmap(pixmap)));
+            }
+        };
         let fonts = self.fonts.get_or_insert_with(|| {
             let mut fonts = usvg::fontdb::Database::new();
             fonts.load_system_fonts();
@@ -200,6 +240,6 @@ impl Rasterizer {
         };
         let tree = usvg::Tree::from_str(&svg.body, &options)
             .map_err(|error| format!("SVG rasterisation: {error}"))?;
-        Ok(Some(RasterSource::Vector(tree)))
+        Ok(Some(RasterSource::Vector(Box::new(tree))))
     }
 }

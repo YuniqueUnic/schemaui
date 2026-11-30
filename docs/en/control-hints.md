@@ -151,15 +151,51 @@ renders and sanitises it at session build time and ships the result in
 }
 ```
 
-`type` is `mermaid` (rendered diagram, light and dark variants), `svg` (raw SVG,
-rebuilt through a whitelist — `<script>`, event handlers and `foreignObject`
-never survive), or `markdown` (converted to sanitised HTML). A frontend without
-the rendered asset falls back to showing the source as code; that is a
-capability fallback, not an error. An unparsable diagram is an error and is
-shown next to the source it came from. A runnable schema exercising every
-rich-content shape lives in
-[`examples/rich-content.schema.json`](../../examples/rich-content.schema.json);
-serve it with `schemaui web --schema examples/rich-content.schema.json`.
+Use `mermaid` for a diagram with light and dark themes, `svg` for an inline
+vector figure, or `markdown` for prose. These three types take a `source`
+string. The engine sanitises SVG and Markdown. A fourth type, `image`, takes a
+nonempty `src` and `alt`. The alt text names the picture for screen readers and
+remains visible when it cannot be loaded.
+
+```json
+{
+  "type": "image",
+  "src": "./charts/latency.png",
+  "alt": "Latency drops from 80 ms to 30 ms after the release"
+}
+```
+
+The CLI resolves relative paths from the schema file’s directory. Absolute paths
+and local `file://` URLs must also stay under that directory, including through
+symlinks. Set `--asset-root DIR` to read from a different root. A schema from
+stdin, an inline value or an HTTP URL needs an explicit root to read local
+files. With an in-memory schema and an explicit root, relative paths start at
+that root.
+
+The host recognises PNG, JPEG, GIF, WebP and SVG from their bytes. SVG files
+pass through the inline SVG sanitiser. A single image may contain up to 8 MiB
+and 16 million pixels. A session allows 32 MiB, 64 million pixels and 256
+distinct image sources. SVG source is limited to 256 KiB. Repeated references
+share one asset even when each use has a different alt text.
+
+HTTPS loading requires `--allow-remote-images`. The host connects directly to
+validated public addresses, declines redirects and allows up to eight seconds
+per request within a total of thirty seconds spent fetching. Without this flag,
+the browser displays the alt text and a link that the reader can open
+explicitly.
+
+Live Web sessions serve raster bytes from `/api/v1/assets/<id>`. Exporting a
+session or running `web-snapshot` embeds the image data for offline use.
+File-based TUI snapshots embed resolved images alongside field presentation. An
+unavailable figure keeps its alt text and source, so the rest of the form
+remains usable. WebAssembly can display embedded data URLs and prepared
+snapshots. In the terminal, open an image with Ctrl+P to pan or zoom. The native
+preview shows the first frame of an animated image. Source mode shows the alt
+text and location.
+
+Run the chart-choice example with
+`schemaui web --schema examples/rich-content.schema.json`.
+[Example schema](../../examples/rich-content.schema.json)
 
 ## `x-options`
 

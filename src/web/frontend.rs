@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use std::sync::Arc;
 
 use crate::core::frontend::{Frontend, FrontendContext, SessionOutcome, format_budget};
-use crate::rich::collect_assets;
+use crate::rich::{ImageOptions, images::SessionAssets};
 
 use super::session::{ServeOptions, WebSessionConfig, bind_session};
 
@@ -15,6 +15,15 @@ pub struct WebFrontend {
 
 impl WebFrontend {
     pub async fn run_async(self, ctx: FrontendContext) -> Result<SessionOutcome> {
+        self.run_async_with_images(ctx, ImageOptions::default())
+            .await
+    }
+
+    pub async fn run_async_with_images(
+        self,
+        ctx: FrontendContext,
+        images: ImageOptions,
+    ) -> Result<SessionOutcome> {
         let budget = ctx.time_remaining();
         if let Some(draft) = ctx.draft.as_ref()
             && draft.restored
@@ -25,7 +34,10 @@ impl WebFrontend {
             );
         }
         let addr = self.serve.socket_addr();
-        let config = web_session_config(ctx, &self.serve);
+        let config =
+            tokio::task::spawn_blocking(move || web_session_config(ctx, &self.serve, &images))
+                .await
+                .context("preparing session assets")?;
         let title = &config.title.clone().unwrap_or_default();
         let bound = bind_session(config, addr)
             .await
@@ -44,24 +56,35 @@ impl WebFrontend {
         eprintln!("Press Ctrl+C to abort the session.");
         bound.run().await.context("web UI session failed")
     }
-}
-
-impl Frontend for WebFrontend {
-    fn run(self, ctx: FrontendContext) -> Result<SessionOutcome> {
+    pub(crate) fn run_with_images(
+        self,
+        ctx: FrontendContext,
+        images: ImageOptions,
+    ) -> Result<SessionOutcome> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .context("failed to initialize tokio runtime")?;
 
-        runtime.block_on(self.run_async(ctx))
+        runtime.block_on(self.run_async_with_images(ctx, images))
     }
 }
 
-fn web_session_config(ctx: FrontendContext, serve: &ServeOptions) -> WebSessionConfig {
+impl Frontend for WebFrontend {
+    fn run(self, ctx: FrontendContext) -> Result<SessionOutcome> {
+        self.run_with_images(ctx, ImageOptions::default())
+    }
+}
+
+fn web_session_config(
+    ctx: FrontendContext,
+    serve: &ServeOptions,
+    images: &ImageOptions,
+) -> WebSessionConfig {
     let FrontendContext {
         title,
         description,
-        ui_ast,
+        mut ui_ast,
         layout,
         initial_data,
         schema,
@@ -70,17 +93,21 @@ fn web_session_config(ctx: FrontendContext, serve: &ServeOptions) -> WebSessionC
         draft,
     } = ctx;
 
+    let resolved = SessionAssets::for_web(&mut ui_ast, images);
     WebSessionConfig {
         title,
         description,
         // The pipeline hands over a bare AST; rendering its rich content is
         // web's job, so the TUI path never pays for it.
-        rich: collect_assets(&ui_ast),
+        rich: resolved.rich,
         ui_ast,
         layout,
         data: initial_data,
         schema,
-        asset_provider: Arc::clone(&serve.assets),
+        asset_provider: super::assets::with_session_images(
+            Arc::clone(&serve.assets),
+            resolved.files,
+        ),
         deadline,
         theme: serve.theme.clone(),
         draft,

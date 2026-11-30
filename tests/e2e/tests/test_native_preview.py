@@ -115,7 +115,7 @@ def frames(stream):
 
 
 @contextlib.contextmanager
-def preview_session(svg):
+def preview_session(content, asset=None):
     binary = Path(os.environ.get("SCHEMAUI_BIN", "target/debug/schemaui")).resolve()
     schema = {
         "type": "object",
@@ -123,12 +123,14 @@ def preview_session(svg):
             "notes": {
                 "type": "string",
                 "title": "Preview journey",
-                "x-content": {"type": "svg", "source": svg},
+                "x-content": content,
             }
         },
     }
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        if asset is not None:
+            (work / asset.name).write_bytes(asset.read_bytes())
         (work / "schema.json").write_text(json.dumps(schema))
         (work / "config.json").write_text('{"notes":"original"}')
         with terminal(binary, work) as (press, receive, resize):
@@ -144,7 +146,7 @@ class NativePreviewJourney(unittest.TestCase):
             '<rect width="320" height="120" fill="#336699"/>'
             '<circle cx="55" cy="55" r="33" fill="#ffbb22"/></svg>'
         )
-        with preview_session(svg) as (press, receive, resize):
+        with preview_session({"type": "svg", "source": svg}) as (press, receive, resize):
             receive(lambda data: b"Preview journey" in data)
             press(b"\x10ii\x1b[C")
             resize(31, 91)
@@ -179,9 +181,29 @@ class NativePreviewJourney(unittest.TestCase):
             press(b"\x13\x11")
             receive(lambda data: b"\x1b[?1049l" in data)
 
+    def test_bitmap_pixels_and_source_survive_navigation(self):
+        asset = Path(__file__).resolve().parents[3] / "examples/rich-content-images/bars.png"
+        content = {"type": "image", "src": asset.name, "alt": "Seven green bars"}
+        with preview_session(content, asset) as (press, receive, resize):
+            receive(lambda data: b"Preview journey" in data)
+            press(b"\x10")
+            receive(lambda data: any(bytes([24, 116, 91]) in pixels for _, pixels in frames(data)))
+            press(b"i\x1b[C")
+            resize(22, 62)
+            receive(lambda data: b"zoom" in data and any(frames(data)))
+            press(b"s")
+            # Ratatui may position each word independently on a terminal diff.
+            receive(lambda data: all(word in data for word in [b"Seven", b"green", b"bars.png"]))
+            press(b"s")
+            receive(lambda data: any(frames(data)))
+            press(b"\x1b")
+            receive(lambda data: b"Preview journey" in data)
+            press(b"\x13\x11")
+            receive(lambda data: b"\x1b[?1049l" in data)
+
     def test_a_failed_preview_keeps_its_source_through_a_retry_and_save(self):
         source = "<svg><g></svg>"
-        with preview_session(source) as (press, receive, _):
+        with preview_session({"type": "svg", "source": source}) as (press, receive, _):
             receive(lambda data: b"Preview journey" in data)
             press(b"\x10")
             failed = receive(

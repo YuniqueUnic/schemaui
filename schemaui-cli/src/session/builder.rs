@@ -54,6 +54,7 @@ pub fn prepare_session(args: &CommonArgs) -> Result<SessionBundle> {
     let draft = resolve_draft(args, &resolved.schema);
 
     Ok(SessionBundle {
+        images: args.image_options(resolved.schema_directory),
         schema: resolved.schema,
         defaults: resolved.defaults,
         title: args.title.clone(),

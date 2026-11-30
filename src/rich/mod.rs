@@ -27,6 +27,7 @@
 
 mod asset;
 mod id;
+pub(crate) mod images;
 
 #[cfg(feature = "rich")]
 pub(crate) mod markdown;
@@ -35,8 +36,9 @@ mod mermaid;
 #[cfg(feature = "rich")]
 pub(crate) mod sanitize;
 
-pub use asset::{RenderedSvg, RichAsset, RichAssets};
+pub use asset::{ImageData, RenderedSvg, RichAsset, RichAssets};
 pub use id::RichContentId;
+pub use images::{ImageBytes, ImageOptions, MAX_IMAGE_BYTES, MAX_IMAGE_SOURCE_BYTES};
 
 use crate::ui_ast::{RichContent, UiAst, UiNode, UiNodeKind};
 
@@ -81,20 +83,7 @@ pub const MAX_SOURCE_BYTES: usize = 256 * 1024;
 /// Returns `None` when nothing was declared at all, keeping the common
 /// session free of an empty map.
 pub fn collect_assets(ast: &UiAst) -> Option<RichAssets> {
-    let mut assets = RichAssets::new();
-    let mut contents = Vec::new();
-    for node in &ast.roots {
-        collect_node(node, &mut contents);
-    }
-    for content in contents {
-        let id = RichContentId::of(content);
-        if !assets.contains_key(&id)
-            && let Some(asset) = render(content)
-        {
-            assets.insert(id, asset);
-        }
-    }
-    (!assets.is_empty()).then_some(assets)
+    images::SessionAssets::build(ast, &ImageOptions::default()).into_inline()
 }
 
 /// Select the rendering strategy once, before a native host schedules expensive
@@ -103,6 +92,7 @@ pub fn collect_assets(ast: &UiAst) -> Option<RichAssets> {
 #[derive(Clone, Copy)]
 pub(crate) enum FigureRenderer {
     Svg,
+    Image,
     #[cfg(feature = "mermaid")]
     Diagram,
 }
@@ -119,6 +109,7 @@ impl FigureRenderer {
     pub(crate) fn select(content: &RichContent) -> Result<Self, FigureUnavailable> {
         match content {
             RichContent::Svg { .. } => Ok(Self::Svg),
+            RichContent::Image { .. } => Ok(Self::Image),
             #[cfg(feature = "mermaid")]
             RichContent::Mermaid { .. } => Ok(Self::Diagram),
             #[cfg(not(feature = "mermaid"))]
@@ -127,51 +118,27 @@ impl FigureRenderer {
         }
     }
 
-    pub(crate) fn render(self, source: &str, _theme: DiagramTheme) -> Result<RenderedSvg, String> {
-        if source.len() > MAX_SOURCE_BYTES {
-            return Err(format!("source exceeds {MAX_SOURCE_BYTES} bytes"));
-        }
-        match self {
-            Self::Svg => sanitize::sanitize(source),
-            #[cfg(feature = "mermaid")]
-            Self::Diagram => mermaid::render_variant(source, _theme),
-        }
-    }
-
-    fn session_asset(self, source: &str) -> Result<RichAsset, String> {
-        let svg = self.render(source, DiagramTheme::Light)?;
-        match self {
-            Self::Svg => Ok(RichAsset::Svg { svg }),
-            #[cfg(feature = "mermaid")]
-            Self::Diagram => Ok(RichAsset::Diagram {
-                light: svg,
-                dark: self.render(source, DiagramTheme::Dark)?,
-            }),
-        }
-    }
-}
-
-/// Render a session asset, leaving unsupported content absent from the map.
-pub(crate) fn render(content: &RichContent) -> Option<RichAsset> {
-    let source = content.source();
-    if source.len() > MAX_SOURCE_BYTES {
-        return Some(RichAsset::Failed {
-            message: format!("source exceeds {MAX_SOURCE_BYTES} bytes"),
-        });
-    }
-    #[cfg(feature = "rich")]
-    match FigureRenderer::select(content) {
-        Ok(figure) => Some(
-            figure
-                .session_asset(source)
-                .unwrap_or_else(|message| RichAsset::Failed { message }),
-        ),
-        Err(FigureUnavailable::Markdown) => Some(markdown::asset(source)),
+    pub(crate) fn render(
+        self,
+        source: &str,
+        theme: DiagramTheme,
+        images: &mut images::ImageResolver,
+    ) -> Result<images::ResolvedFigure, String> {
         #[cfg(not(feature = "mermaid"))]
-        Err(FigureUnavailable::MissingMermaid) => None,
+        let _ = theme;
+        let svg = match self {
+            Self::Svg => {
+                if source.len() > MAX_SOURCE_BYTES {
+                    return Err(format!("source exceeds {MAX_SOURCE_BYTES} bytes"));
+                }
+                sanitize::sanitize(source)?
+            }
+            #[cfg(feature = "mermaid")]
+            Self::Diagram => render_diagram(source, theme)?,
+            Self::Image => return images.resolve(source),
+        };
+        Ok(images::ResolvedFigure::Svg(std::sync::Arc::new(svg)))
     }
-    #[cfg(not(feature = "rich"))]
-    None
 }
 
 /// Gather every content the AST declares, in walk order.

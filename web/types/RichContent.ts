@@ -9,4 +9,4 @@
  * the declaration is meaningful in every build while the cost of rendering
  * it stays optional.
  */
-export type RichContent = { "type": "mermaid", source: string, } | { "type": "svg", source: string, } | { "type": "markdown", source: string, };
+export type RichContent = { "type": "mermaid", source: string, } | { "type": "svg", source: string, } | { "type": "markdown", source: string, } | { "type": "image", src: string, alt: string, };

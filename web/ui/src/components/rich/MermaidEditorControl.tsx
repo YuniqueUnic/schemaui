@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Textarea } from "../ui/textarea";
-import { DiagramStage, type FigureDescriptor } from "./RichSurface";
+import { FigureStage, type FigureDescriptor } from "./RichSurface";
 import { useEditorRuntime } from "./EditorRuntime";
 import { useTheme } from "../../theme";
 import { useI18n } from "../../i18n";
@@ -46,7 +46,7 @@ function loadLayout(): EditorLayout {
  *   edit-then-commit reading — for sources big enough that watching them
  *   redraw per keystroke is noise.
  *
- * The preview is a first-class figure: it goes through `DiagramStage` with a
+ * The preview is a first-class figure: it goes through `FigureStage` with a
  * descriptor, so hovering enlarges it and clicking opens the fullscreen
  * viewer (copy/download included) exactly like every declared figure.
  *
@@ -157,7 +157,7 @@ export function MermaidEditorControl({
   );
   const previewFigure: FigureDescriptor | undefined = lastGood
     ? {
-      svg: lastGood.svg,
+      media: { kind: "svg", svg: lastGood.svg },
       title: t("Mermaid preview"),
       content: { type: "mermaid", source: lastGood.source },
     }
@@ -166,8 +166,8 @@ export function MermaidEditorControl({
     <div className="relative h-56 sm:h-64" data-testid="mermaid-preview">
       {lastGood
         ? (
-          <DiagramStage
-            svg={lastGood.svg}
+          <FigureStage
+            media={{ kind: "svg", svg: lastGood.svg }}
             label={t("Mermaid preview")}
             fit="fill"
             className="h-full w-full"

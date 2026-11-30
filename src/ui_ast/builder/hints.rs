@@ -32,7 +32,7 @@ pub(super) const VISIBLE_WHEN: &str = "x-visible-when";
 /// aligned with the enum values by index.
 pub(super) const OPTIONS: &str = "x-options";
 
-/// `x-content: {"type": "mermaid" | "svg" | "markdown", "source": <text>}` —
+/// `x-content` declares an image reference, diagram, SVG or Markdown block —
 /// a figure or prose block attached to the node itself.
 pub(super) const CONTENT: &str = "x-content";
 
@@ -215,6 +215,15 @@ fn rich_content(raw: Option<&Value>, keyword: &str) -> Result<Option<RichContent
     };
     let content: RichContent = serde_json::from_value(raw.clone())
         .map_err(|error| anyhow::anyhow!("`{keyword}` is malformed ({error}), found `{raw}`"))?;
+    if let RichContent::Image { src, alt } = &content {
+        if src.trim().is_empty() || alt.trim().is_empty() {
+            bail!("`{keyword}` image needs non-empty `src` and `alt`");
+        }
+        if alt.len() > MAX_SOURCE_BYTES || src.len() > crate::rich::MAX_IMAGE_SOURCE_BYTES {
+            bail!("`{keyword}` image source or alt exceeds its size limit");
+        }
+        return Ok(Some(content));
+    }
     if content.source().is_empty() {
         bail!("`{keyword}` needs a non-empty `source`");
     }
@@ -357,6 +366,9 @@ fn describe_kind(kind: &UiNodeKind) -> String {
 fn check_details_fit(node: &UiNode) -> Result<()> {
     if node.control != Some(FieldControl::Segmented) {
         return Ok(());
+    }
+    if matches!(node.content, Some(RichContent::Image { .. })) {
+        bail!("`{CONTENT}` image needs room to render; use radio or select instead of segmented");
     }
     if let UiNodeKind::Field {
         enum_details: Some(details),

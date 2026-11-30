@@ -192,7 +192,10 @@ impl ContentViewer {
 
     fn source_lines(&self, area: Rect) -> Vec<String> {
         self.items.get(self.selected).map_or_else(Vec::new, |item| {
-            wrap_preserving_spaces(item.content.source(), usize::from(area.width.max(1)))
+            wrap_preserving_spaces(
+                &item.content.display_source(),
+                usize::from(area.width.max(1)),
+            )
         })
     }
 

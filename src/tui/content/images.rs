@@ -38,12 +38,18 @@ const KITTY_VIEWPORT_EDGE: u16 = 297;
 
 pub(crate) struct ContentRenderer {
     output: Result<GraphicsOutput, String>,
+    images: crate::rich::ImageOptions,
     worker: Option<Result<ImageWorker, String>>,
 }
 
 impl ContentRenderer {
-    pub fn new(protocol: ImageProtocol, cell_size: Option<ImageCellSize>) -> Self {
+    pub fn new(
+        protocol: ImageProtocol,
+        cell_size: Option<ImageCellSize>,
+        images: crate::rich::ImageOptions,
+    ) -> Self {
         Self {
+            images,
             output: GraphicsOutput::detect(protocol, cell_size),
             worker: None,
         }
@@ -69,7 +75,7 @@ impl ContentRenderer {
         output.cell_size().map_err(PreviewReason::Unsupported)?;
         let worker = self
             .worker
-            .get_or_insert_with(ImageWorker::new)
+            .get_or_insert_with(|| ImageWorker::new(self.images.clone()))
             .as_ref()
             .map_err(|error| PreviewReason::Failed(error.clone()))?
             .client();

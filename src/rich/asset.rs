@@ -21,6 +21,15 @@ pub struct RenderedSvg {
     pub height: Option<f64>,
 }
 
+/// Static snapshots carry a data URL. Live sessions serve only their declared assets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "web-types", derive(TS))]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum ImageData {
+    Inline(String),
+    Url(String),
+}
+
 /// The rendered, sanitised form of one declared content.
 ///
 /// `Failed` is an error in the *author's* source (a diagram that does not
@@ -39,6 +48,12 @@ pub enum RichAsset {
     },
     /// A sanitised standalone SVG figure.
     Svg { svg: RenderedSvg },
+    Image {
+        mime: String,
+        width: u32,
+        height: u32,
+        data: ImageData,
+    },
     /// Sanitised HTML from a markdown source.
     Html { html: String },
     /// The source could not be rendered; `message` is shown to the author.

@@ -25,6 +25,15 @@ pub(crate) enum DocumentOrigin {
     Stdin,
 }
 
+impl DocumentOrigin {
+    fn directory(&self) -> Option<PathBuf> {
+        let Self::File(path) = self else {
+            return None;
+        };
+        schemaui::rich::ImageOptions::from_schema_file(path).schema_directory
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct LoadedDocument {
     pub value: Value,
@@ -36,6 +45,7 @@ pub(crate) struct LoadedDocument {
 
 #[derive(Debug)]
 pub(crate) struct ResolvedSessionInputs {
+    pub schema_directory: Option<PathBuf>,
     pub schema: Value,
     pub schema_format: DocumentFormat,
     pub defaults: Option<Value>,
@@ -127,6 +137,7 @@ pub(crate) fn resolve_session_inputs(
     {
         eprintln!("detected JSON Schema provided via --config; treating it as the active schema");
         return Ok(ResolvedSessionInputs {
+            schema_directory: config.origin.directory(),
             schema: config.value.clone(),
             schema_format: config.format,
             defaults: None,
@@ -135,8 +146,8 @@ pub(crate) fn resolve_session_inputs(
 
     let config = config.map(PreparedConfig::from_loaded).transpose()?;
 
-    let (schema, schema_format) = if let Some(schema) = explicit_schema {
-        (schema.value, schema.format)
+    let (schema, schema_format, schema_directory) = if let Some(schema) = explicit_schema {
+        (schema.value, schema.format, schema.origin.directory())
     } else if let Some(reference) = config
         .as_ref()
         .and_then(|config| config.declared_schema.as_deref())
@@ -146,12 +157,14 @@ pub(crate) fn resolve_session_inputs(
         (
             schema_from_data_value(&config.value),
             DocumentFormat::default(),
+            None,
         )
     } else {
         return Err(anyhow!("provide at least --schema or --config"));
     };
 
     Ok(ResolvedSessionInputs {
+        schema_directory,
         schema,
         schema_format,
         defaults: config.map(|config| config.value),
@@ -190,18 +203,19 @@ impl PreparedConfig {
 fn load_schema_reference(
     reference: &str,
     base: Option<&DocumentOrigin>,
-) -> Result<(Value, DocumentFormat)> {
+) -> Result<(Value, DocumentFormat, Option<PathBuf>)> {
     let location = resolve_schema_reference(reference, base)?;
     let format = format_for_reference_location(&location)?;
     match location {
         ReferenceLocation::File(path) => {
             let raw = fs::read_to_string(&path)
                 .with_context(|| format!("failed to read schema file {}", path.display()))?;
-            parse_contents(&raw, format, "schema")
+            let (schema, format) = parse_contents(&raw, format, "schema")?;
+            Ok((schema, format, DocumentOrigin::File(path).directory()))
         }
         ReferenceLocation::Url(url) => {
             let document = load_document_from_url(url, format, "schema")?;
-            Ok((document.value, document.format))
+            Ok((document.value, document.format, document.origin.directory()))
         }
     }
 }

@@ -517,3 +517,47 @@ fn main() {{
         bundle = bundle_module.display(),
     )
 }
+
+#[cfg(feature = "rich")]
+#[test]
+fn image_artifacts_preserve_nested_editor_sources_and_independent_fallbacks() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let root = unique_temp_dir("nested-images");
+    let forms = root.join("forms");
+    let assets = root.join("assets");
+    for directory in [&forms, &assets] {
+        fs::create_dir_all(directory).unwrap();
+    }
+    let png = include_bytes!("../../../examples/rich-content-images/line.png");
+    fs::write(assets.join("chart.dat"), png).unwrap();
+    let local = "../assets/chart.dat";
+    let remote = "https://example.com/separate.png";
+    let embedded = format!("data:image/png;base64,{}", STANDARD.encode(png));
+    let hint = |source: &str| json!({"type":"image","alt":"Line chart","src":source});
+    let schema = json!({"type":"object","properties":{
+        "choice":{"oneOf":[{"type":"object","title":"Chart","properties":{
+            "nested":{"type":"string","x-content":hint(local)},
+            "example":{"type":"object","default":{"x-content":hint(local)}}
+        }},{"type":"string"}]},
+        "extra":{"type":"string","x-content":hint(remote)}
+    }});
+    let options = crate::rich::ImageOptions {
+        schema_directory: Some(forms.clone()),
+        asset_root: Some(assets),
+        allow_remote: false,
+    };
+    let bundle = precompile::build_ui_artifact_bundle_with_images(&schema, None, &options).unwrap();
+    let ast = serde_json::to_value(&bundle.ui.ui_ast).unwrap();
+    let variant = &ast["roots"][0]["kind"]["variants"][0];
+    assert_eq!(variant["node"]["children"][0]["content"]["src"], embedded);
+    assert_eq!(
+        variant["schema"]["properties"]["nested"]["x-content"]["src"],
+        embedded
+    );
+    assert_eq!(
+        variant["schema"]["properties"]["example"]["default"]["x-content"]["src"],
+        local
+    );
+    assert_eq!(ast["roots"][1]["content"]["src"], remote);
+    fs::remove_dir_all(root).unwrap();
+}

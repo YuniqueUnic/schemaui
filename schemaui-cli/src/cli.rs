@@ -167,6 +167,17 @@ pub struct TuiSnapshotCommand {
 #[derive(Args, Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommonArgs {
     #[arg(
+        long,
+        value_name = "DIR",
+        help = "allow local images under DIR (defaults to the schema directory)"
+    )]
+    pub asset_root: Option<PathBuf>,
+    #[arg(
+        long,
+        help = "fetch declared HTTPS images from public Internet addresses"
+    )]
+    pub allow_remote_images: bool,
+    #[arg(
         short = 's',
         long = "schema",
         help = "schema spec: record:<topic>, local path, file/HTTP URL, inline payload, or \"-\" for stdin",
@@ -274,6 +285,8 @@ impl CommonArgs {
         outputs.extend(local.outputs.clone());
 
         Self {
+            asset_root: local.asset_root.clone().or_else(|| self.asset_root.clone()),
+            allow_remote_images: local.allow_remote_images || self.allow_remote_images,
             schema: local.schema.clone().or_else(|| self.schema.clone()),
             config: local.config.clone().or_else(|| self.config.clone()),
             title: local.title.clone().or_else(|| self.title.clone()),
@@ -369,5 +382,18 @@ fn clap_error_to_exit(err: clap::Error) -> CliParseExit {
             CliParseExit::success(output)
         }
         _ => CliParseExit::error(output),
+    }
+}
+
+impl CommonArgs {
+    pub(crate) fn image_options(
+        &self,
+        schema_directory: Option<PathBuf>,
+    ) -> schemaui::rich::ImageOptions {
+        schemaui::rich::ImageOptions {
+            schema_directory,
+            asset_root: self.asset_root.clone(),
+            allow_remote: self.allow_remote_images,
+        }
     }
 }

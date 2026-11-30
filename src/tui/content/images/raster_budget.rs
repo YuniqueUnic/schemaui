@@ -6,7 +6,7 @@ use crate::tui::app::terminal::graphics::NativeProtocol;
 
 const MAX_RASTER_BYTES: u64 = 128 * 1024 * 1024;
 const ENCODER_WORKSPACE: u64 = 1024 * 1024;
-const BUDGET_ERROR: &str = "SVG exceeds the 128 MiB raster working-set estimate; use source";
+const BUDGET_ERROR: &str = "Image exceeds the 128 MiB raster working-set estimate; use source";
 
 pub(super) enum RasterError {
     Budget,
@@ -41,6 +41,18 @@ fn encoding_bytes_per_pixel(protocol: NativeProtocol, is_tmux: bool) -> u64 {
         NativeProtocol::Iterm2 => 36,
         NativeProtocol::Sixel => 192,
     }
+}
+
+pub(super) fn check_bitmap(
+    bytes: usize,
+    viewport: tiny_skia::IntSize,
+    protocol: NativeProtocol,
+    is_tmux: bool,
+) -> Result<(), RasterError> {
+    let pixels = u64::from(viewport.width()) * u64::from(viewport.height());
+    check_bytes(
+        bytes as u64 + pixels * encoding_bytes_per_pixel(protocol, is_tmux) + ENCODER_WORKSPACE,
+    )
 }
 
 pub(super) fn check(

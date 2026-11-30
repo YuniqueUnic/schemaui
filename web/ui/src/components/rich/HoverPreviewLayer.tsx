@@ -12,7 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { computeFloatingPosition, type FloatingPosition } from "../../lib/floatingPosition";
-import { DiagramStage, type FigureDescriptor } from "./RichSurface";
+import { FigureStage, type FigureDescriptor } from "./RichSurface";
 import { useI18n } from "../../i18n";
 
 interface HoverRequest {
@@ -163,8 +163,8 @@ export function HoverPreviewProvider({ children }: { children: ReactNode }) {
                 : { visibility: "hidden" }
             }
           >
-            <DiagramStage
-              svg={request.figure.svg}
+            <FigureStage
+              media={request.figure.media}
               label={request.figure.title ?? t("Figure")}
               fit="fill"
               className="h-[60vmin] w-[60vmin]"

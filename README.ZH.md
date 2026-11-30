@@ -479,6 +479,12 @@ fn main() -> Result<()> {
 
 ### 终端控件与富内容
 
+字段的 `x-content` 和单选、下拉选项的 `x-options[].content` 都可使用
+`{"type":"image","src":"./chart.png","alt":"过去一周的延迟变化"}`。网页支持缩略图、悬停放大和全屏查看。终端按
+Ctrl+P 打开图片，源码模式显示说明和路径。相对路径从 schema
+文件所在目录解析，可用 `--asset-root` 指定读取范围。远程 HTTPS 图片需显式传入
+`--allow-remote-images`。导出的网页快照内嵌图片，可离线打开。[图片格式与限制](docs/en/control-hints.md#x-content)
+
 TUI 与 Web 消费同一份强类型 UI AST 展示提示：
 
 - `x-control: "textarea"` 和 `"mermaid"`：Enter 换行，Up/Down 在文本行间移动，

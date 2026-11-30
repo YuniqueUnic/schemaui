@@ -187,6 +187,7 @@ pub enum RichContent {
     Mermaid { source: String },
     Svg { source: String },
     Markdown { source: String },
+    Image { src: String, alt: String },
 }
 
 impl RichContent {
@@ -196,6 +197,21 @@ impl RichContent {
             RichContent::Mermaid { .. } => "mermaid",
             RichContent::Svg { .. } => "svg",
             RichContent::Markdown { .. } => "markdown",
+            RichContent::Image { .. } => "image",
+        }
+    }
+
+    #[cfg(feature = "tui")]
+    pub(crate) fn display_source(&self) -> std::borrow::Cow<'_, str> {
+        if let Self::Image { src, alt } = self {
+            let location = if crate::rich::images::is_data_url(src) {
+                "Embedded image (data URL)"
+            } else {
+                src
+            };
+            format!("{alt}\n{location}").into()
+        } else {
+            self.source().into()
         }
     }
 
@@ -204,6 +220,7 @@ impl RichContent {
             RichContent::Mermaid { source }
             | RichContent::Svg { source }
             | RichContent::Markdown { source } => source,
+            RichContent::Image { src, .. } => src,
         }
     }
 }

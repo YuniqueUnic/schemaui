@@ -51,11 +51,38 @@ pub fn build_ui_artifact_bundle(
     schema: &Value,
     defaults: Option<&Value>,
 ) -> Result<UiArtifactBundle> {
+    build_artifacts(schema, defaults, None)
+}
+
+/// Build portable artifacts with image bytes embedded using the host policy.
+pub fn build_ui_artifact_bundle_with_images(
+    schema: &Value,
+    defaults: Option<&Value>,
+    images: &crate::rich::ImageOptions,
+) -> Result<UiArtifactBundle> {
+    build_artifacts(schema, defaults, Some(images))
+}
+
+fn build_artifacts(
+    schema: &Value,
+    defaults: Option<&Value>,
+    images: Option<&crate::rich::ImageOptions>,
+) -> Result<UiArtifactBundle> {
     let defaults = defaults
         .cloned()
         .unwrap_or_else(|| Value::Object(Map::new()));
     let enriched = schema_with_defaults(schema, &defaults);
     let ui = build_ui_ast_bundle(&enriched)?;
+    #[cfg(feature = "rich")]
+    let ui = {
+        let mut ui = ui;
+        if let Some(images) = images {
+            crate::rich::images::embed_sources(&mut ui.ui_ast, images);
+        }
+        ui
+    };
+    #[cfg(not(feature = "rich"))]
+    let _ = images;
     let fingerprint = UiArtifactFingerprint {
         schema_sha256: value_digest(schema)?,
         defaults_sha256: value_digest(&defaults)?,
@@ -91,7 +118,8 @@ pub fn build_ui_artifact_bundle_from_file(
     } else {
         None
     };
-    build_ui_artifact_bundle(&schema, defaults.as_ref())
+    let images = crate::rich::ImageOptions::from_schema_file(schema_path);
+    build_ui_artifact_bundle_with_images(&schema, defaults.as_ref(), &images)
 }
 
 /// Read a schema file, parse it as JSON/YAML/TOML, and build a UiAst.
@@ -103,8 +131,17 @@ pub fn build_ui_ast_from_file(path: &Path, format: DocumentFormat) -> Result<UiA
 /// artifact bundle.
 pub fn build_ui_ast_bundle_from_file(path: &Path, format: DocumentFormat) -> Result<UiAstBundle> {
     let schema = read_document_file(path, format)?;
-    // For compile-time we typically do not apply data-driven defaults.
-    build_ui_ast_bundle(&schema)
+    let bundle = build_ui_ast_bundle(&schema)?;
+    #[cfg(feature = "rich")]
+    let bundle = {
+        let mut bundle = bundle;
+        crate::rich::images::embed_sources(
+            &mut bundle.ui_ast,
+            &crate::rich::ImageOptions::from_schema_file(path),
+        );
+        bundle
+    };
+    Ok(bundle)
 }
 
 /// Serialize a UiAst value to pretty-printed JSON.

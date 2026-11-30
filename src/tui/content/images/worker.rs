@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::rich::{DiagramTheme, FigureRenderer};
+use crate::rich::{DiagramTheme, FigureRenderer, ImageOptions, images::ImageResolver};
 
 use super::raster::{RasterInput, RasterOutput, Rasterizer};
 
@@ -85,16 +85,19 @@ pub(super) struct ImageWorker {
 }
 
 impl ImageWorker {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(options: ImageOptions) -> Result<Self, String> {
         let shared = Arc::new(Shared::default());
         let worker = shared.clone();
+        let can_fetch = options.allow_remote;
         let thread = thread::Builder::new()
             .name("schemaui-images".into())
-            .spawn(move || run(worker))
+            .spawn(move || run(worker, options))
             .map_err(|error| format!("cannot start image preview worker: {error}"))?;
         Ok(Self {
             shared,
-            thread: Some(thread),
+            // A slow opted-in HTTPS fetch must not hold up closing an interactive
+            // session. Drop signals the worker; the active request has a hard timeout.
+            thread: (!can_fetch).then_some(thread),
         })
     }
 
@@ -133,7 +136,8 @@ impl Drop for WorkerExit {
     }
 }
 
-fn run(shared: Arc<Shared>) {
+fn run(shared: Arc<Shared>, options: ImageOptions) {
+    let mut images = ImageResolver::new(&options);
     let _exit = WorkerExit(shared.clone());
     let mut rasterizer = Rasterizer::default();
     let mut next_frame = Instant::now();
@@ -168,7 +172,7 @@ fn run(shared: Arc<Shared>) {
         next_frame = Instant::now() + IMAGE_FRAME_INTERVAL;
         let result = match request.input {
             ImageWork::Prepare(renderer, source) => renderer
-                .render(&source, DiagramTheme::Light)
+                .render(&source, DiagramTheme::Light, &mut images)
                 .and_then(|asset| rasterizer.prepare(asset, &current))
                 .map(|size| size.map(|(width, height)| ImageResult::Prepared(width, height))),
             ImageWork::Render(input) => rasterizer

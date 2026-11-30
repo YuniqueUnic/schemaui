@@ -13,7 +13,7 @@ use super::{PreviewReason, ViewerLayer};
 pub(crate) struct ContentRenderer;
 
 impl ContentRenderer {
-    pub fn new(_: ImageProtocol, _: Option<ImageCellSize>) -> Self {
+    pub fn new(_: ImageProtocol, _: Option<ImageCellSize>, _: crate::rich::ImageOptions) -> Self {
         Self
     }
 
