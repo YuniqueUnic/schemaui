@@ -474,9 +474,9 @@ code change to its architectural responsibility.
 ## Input & Output Design
 
 - `io::input::parse_document_str` converts JSON/YAML/TOML (via `serde_json`,
-  `serde_yaml`, `toml`) into `serde_json::Value`. Feature flags (`json`, `yaml`,
-  `toml`) keep dependencies lean, and the same gates also drive `DocumentFormat`
-  parsing/probing at compile time.
+  `serde-saphyr`, `toml`) into `serde_json::Value`. Feature flags (`json`,
+  `yaml`, `toml`) keep dependencies lean, and the same gates also drive
+  `DocumentFormat` parsing/probing at compile time.
 - `schema_from_data_value/str` infers schemas from live configs, injecting
   draft-07 metadata and defaults so UIs load pre-existing values.
 - `schema_with_defaults` merges canonical schemas with user data, propagating
@@ -901,16 +901,16 @@ Deep dive: [`docs/en/cli_usage.md`](./docs/en/cli_usage.md) · Chinese:
 
 ## Key Dependencies
 
-| Crate                                       | Purpose                                                        |
-| ------------------------------------------- | -------------------------------------------------------------- |
-| `serde`, `serde_json`, `serde_yaml`, `toml` | Parsing and serializing schema/config data.                    |
-| `schemars`                                  | Draft-07 schema representation used by the `schema` module.    |
-| `jsonschema`                                | Runtime validation for forms and overlays.                     |
-| `ratatui`                                   | Rendering widgets, layouts, overlays, and footer.              |
-| `crossterm`                                 | Terminal events consumed by `InputRouter`.                     |
-| `indexmap`                                  | Order-preserving maps for schema traversal.                    |
-| `once_cell`                                 | Lazy parsing of the keymap JSON.                               |
-| `clap`, `clap_complete`, `anyhow` (CLI)     | Argument parsing, shell completion, and ergonomic diagnostics. |
+| Crate                                         | Purpose                                                        |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| `serde`, `serde_json`, `serde-saphyr`, `toml` | Parsing and serializing schema/config data.                    |
+| `schemars`                                    | Draft-07 schema representation used by the `schema` module.    |
+| `jsonschema`                                  | Runtime validation for forms and overlays.                     |
+| `ratatui`                                     | Rendering widgets, layouts, overlays, and footer.              |
+| `crossterm`                                   | Terminal events consumed by `InputRouter`.                     |
+| `indexmap`                                    | Order-preserving maps for schema traversal.                    |
+| `once_cell`                                   | Lazy parsing of the keymap JSON.                               |
+| `clap`, `clap_complete`, `anyhow` (CLI)       | Argument parsing, shell completion, and ergonomic diagnostics. |
 
 ## Documentation Map
 

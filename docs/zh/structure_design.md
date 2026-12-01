@@ -28,7 +28,7 @@
 └────────────┘                 └───────────────────┘                     └──────────────┘
 ```
 
-- **输入源** – `io::input::parse_document_str` 使用 `serde_json`、`serde_yaml`
+- **输入源** – `io::input::parse_document_str` 使用 `serde_json`、`serde-saphyr`
   和 `toml`（功能门控）从文件、stdin 或内联字符串接收 JSON/TOML/YAML。CLI
   镜像此逻辑并首先检查路径是否存在；如果不存在，则解析字面字符串。
 - **Schema + config 关系** – 用户可以传递规范 schema

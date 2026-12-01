@@ -32,9 +32,9 @@ Module: `src/io` (shared by the library and CLI).
 ```
 
 - **Input sources** – `io::input::parse_document_str` uses `serde_json`,
-  `serde_yaml`, and `toml` (feature gated) to ingest JSON/TOML/YAML from files,
-  stdin, or inline strings. The CLI mirrors this logic and first checks whether
-  a path exists; if not, the literal string is parsed.
+  `serde-saphyr`, and `toml` (feature gated) to ingest JSON/TOML/YAML from
+  files, stdin, or inline strings. The CLI mirrors this logic and first checks
+  whether a path exists; if not, the literal string is parsed.
 - **Schema + config relationship** – users may pass a canonical schema plus a
   config snapshot. `schema_with_defaults` (powered by `DefaultApplier`) injects
   snapshot values as `default` keywords across `properties`,

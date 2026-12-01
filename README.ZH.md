@@ -447,7 +447,7 @@ fn main() -> Result<()> {
 ## 输入与输出设计
 
 - `io::input::parse_document_str`将
-  JSON/YAML/TOML（通过`serde_json`、`serde_yaml`、`toml`）转换为`serde_json::Value`。功能标志（`json`、`yaml`、`toml`）不仅控制依赖项，也会真实控制`DocumentFormat`的解析与探测路径。
+  JSON/YAML/TOML（通过`serde_json`、`serde-saphyr`、`toml`）转换为`serde_json::Value`。功能标志（`json`、`yaml`、`toml`）不仅控制依赖项，也会真实控制`DocumentFormat`的解析与探测路径。
 - `schema_from_data_value/str`从活动配置中推断模式，注入草稿 -07
   元数据和默认值，以便 UI 加载现有值。
 - `schema_with_defaults`将规范模式与用户数据合并，通过`properties`、`patternProperties`、`additionalProperties`、`dependencies`、`dependentSchemas`、数组和`$ref`目标传播默认值，而不修改原始树。
@@ -839,16 +839,16 @@ schemaui \
 
 ## 关键依赖项
 
-| 库                                          | 用途                                      |
-| ------------------------------------------- | ----------------------------------------- |
-| `serde`, `serde_json`, `serde_yaml`, `toml` | 解析和序列化模式/配置数据。               |
-| `schemars`                                  | draft-07 模式表示，由 `schema` 模块使用。 |
-| `jsonschema`                                | 表单和覆盖层的运行时验证。                |
-| `ratatui`                                   | 渲染小部件、布局、覆盖层和页脚。          |
-| `crossterm`                                 | 输入路由器消耗的终端事件。                |
-| `indexmap`                                  | 模式遍历的顺序保持映射。                  |
-| `once_cell`                                 | 懒解析快捷键 JSON。                       |
-| `clap`, `clap_complete`, `anyhow` (CLI)     | 参数解析、Shell 补全生成和友好的诊断。    |
+| 库                                            | 用途                                      |
+| --------------------------------------------- | ----------------------------------------- |
+| `serde`, `serde_json`, `serde-saphyr`, `toml` | 解析和序列化模式/配置数据。               |
+| `schemars`                                    | draft-07 模式表示，由 `schema` 模块使用。 |
+| `jsonschema`                                  | 表单和覆盖层的运行时验证。                |
+| `ratatui`                                     | 渲染小部件、布局、覆盖层和页脚。          |
+| `crossterm`                                   | 输入路由器消耗的终端事件。                |
+| `indexmap`                                    | 模式遍历的顺序保持映射。                  |
+| `once_cell`                                   | 懒解析快捷键 JSON。                       |
+| `clap`, `clap_complete`, `anyhow` (CLI)       | 参数解析、Shell 补全生成和友好的诊断。    |
 
 ## 文档映射
 
