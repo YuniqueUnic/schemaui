@@ -88,6 +88,7 @@ fn capture_pipeline_output(schema: Value, defaults: Value, bundle: Option<UiAstB
         .expect("pipeline capture succeeds")
     {
         SessionOutcome::Completed(value) => value,
+        SessionOutcome::Cancelled => panic!("capture pipeline never cancels"),
         SessionOutcome::TimedOut => panic!("capture pipeline has no deadline"),
     }
 }

@@ -117,9 +117,10 @@ fn saving_twice_keeps_the_second_answer() {
 
     assert_eq!(store.load(), Some(json!({ "step": 2 })));
     assert!(
-        !dir.join("session.json.part").exists(),
-        "the staging file must not survive: a stray half-written draft is the \
-         exact failure this write path exists to avoid"
+        std::fs::read_dir(&dir.0)
+            .expect("list saved draft directory")
+            .all(|entry| entry.expect("draft entry").path().extension() != Some("part".as_ref())),
+        "no staging file should remain after a save"
     );
 }
 

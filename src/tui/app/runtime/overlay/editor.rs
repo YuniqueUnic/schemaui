@@ -53,7 +53,7 @@ impl CompositeEditorOverlay {
         self.state.form_state_mut()
     }
 
-    pub(super) fn dirty(&self) -> bool {
+    pub(in crate::tui::app::runtime) fn dirty(&self) -> bool {
         self.state.dirty()
     }
 

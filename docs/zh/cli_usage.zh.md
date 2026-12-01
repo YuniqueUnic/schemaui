@@ -196,6 +196,13 @@ schemaui completion bash
 - **运行时错误**：其余错误经由 `eyre` 输出上下文，例如
   `failed to parse config as yaml` 或 `failed to compile JSON schema`。
 
+- 浏览器的**退出**和 TUI 的 **Ctrl+Q** 校验并提交当前答案，包含尚未保存的修改。
+- 浏览器的**不保存退出**和 TUI 的 **Ctrl+C**
+  提交本次会话最后明确保存的答案。如果本次没有保存，退出码为
+  130，不写输出或记录，原有草稿保留。初始值和恢复的草稿都不算本次保存。配置了草稿存储时，写入成功才算保存，未配置时存入内存即可。有未保存的修改时，浏览器会确认一次。TUI
+  提示后按 **Ctrl+C** 确认离开。此时按 **Ctrl+Q**
+  仍会提交有效的修改，校验失败后再次按 **Ctrl+Q** 则确认离开。
+
 ## 8. 库互操作
 
 CLI 只是 `SchemaUI` 的一层薄包装：
@@ -209,9 +216,14 @@ let mut ui = if let Some(defaults) = config_value {
 if let Some(title) = cli.title.as_ref() {
     ui = ui.with_title(title.clone());
 }
-let value = ui.run_tui()?;
-if let Some(options) = output_settings.as_ref() {
-    options.write(&value)?;
+match ui.run_tui()? {
+    SessionOutcome::Completed(value) => {
+        if let Some(options) = output_settings.as_ref() {
+            options.write(&value)?;
+        }
+    }
+    SessionOutcome::Cancelled => std::process::exit(130),
+    SessionOutcome::TimedOut => std::process::exit(4),
 }
 ```
 

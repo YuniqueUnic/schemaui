@@ -36,6 +36,7 @@ mod harness {
     use std::thread;
     use std::time::{Duration, Instant};
 
+    use serde_json::Value;
     use ureq::Agent;
 
     /// An ephemeral port, released before the caller binds it.
@@ -58,6 +59,23 @@ mod harness {
                 .timeout_global(Some(Duration::from_secs(2)))
                 .proxy(None)
                 .build(),
+        )
+    }
+
+    pub(super) fn post_json(agent: &Agent, url: &str, body: &str) -> (u16, Value) {
+        let mut response = agent
+            .post(url)
+            .content_type("application/json")
+            .send(body)
+            .expect("request should reach the server");
+        let status = response.status().as_u16();
+        let raw = response
+            .body_mut()
+            .read_to_string()
+            .expect("response body should be readable");
+        (
+            status,
+            serde_json::from_str(&raw).unwrap_or_else(|_| Value::String(raw)),
         )
     }
 

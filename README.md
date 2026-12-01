@@ -235,6 +235,7 @@ async fn run() -> anyhow::Result<()> {
       SessionOutcome::Completed(value) => {
           println!("final JSON: {}", serde_json::to_string_pretty(&value)?);
       }
+      SessionOutcome::Cancelled => eprintln!("session cancelled"),
       SessionOutcome::TimedOut => {
           eprintln!("session timed out; nothing was saved");
       }
@@ -579,7 +580,8 @@ management and validation can map errors back precisely.
 | `Enter`             | Open popup / apply selection                        | `command` |
 | `Ctrl+E`            | Open composite editor                               | `command` |
 | `Ctrl+S`            | Save & validate (overlays stay open)                | `command` |
-| `Ctrl+Q` / `Ctrl+C` | Quit (confirm if dirty)                             | `command` |
+| `Ctrl+Q`            | Save & Exit                                         | `command` |
+| `Ctrl+C`            | Exit without saving                                 | `command` |
 | `Esc`               | Cancel / clear status (overlays: pop current level) | `command` |
 | `Ctrl+?` / `Ctrl+H` | Show help and error summary                         | `command` |
 
@@ -609,6 +611,7 @@ management and validation can map errors back precisely.
 | `Ctrl+Up`           | Move entry up                                       | `command` |
 | `Ctrl+Down`         | Move entry down                                     | `command` |
 | `Ctrl+S`            | Save & validate (overlays stay open)                | `command` |
+| `Ctrl+C`            | Exit without saving                                 | `command` |
 | `Esc`               | Cancel / clear status (overlays: pop current level) | `command` |
 | `Ctrl+?` / `Ctrl+H` | Show help and error summary                         | `command` |
 

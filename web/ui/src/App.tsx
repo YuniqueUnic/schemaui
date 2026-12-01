@@ -11,6 +11,7 @@ import { RichAssetsProvider } from "./components/rich/RichAssetsProvider";
 import { HoverPreviewProvider } from "./components/rich/HoverPreviewLayer";
 import { RichSurface } from "./components/rich/RichSurface";
 import { EditorRuntimeProvider } from "./components/rich/EditorRuntime";
+import { ExitGuardDialog } from "./components/ExitGuardDialog";
 import { ValidationErrorsDialog } from "./components/ValidationErrorsDialog";
 import { Panel, PanelHeader } from "./components/Panel";
 import { SegmentedControl } from "./components/SegmentedControl";
@@ -67,17 +68,16 @@ interface AppProps {
 export default function App({ transport = httpTransport, onBack }: AppProps = {}) {
   const { t } = useI18n();
   const rootLabel = t(ROOT_LABEL_KEY);
-  const { state, actions, dirtyRef } = useSessionState();
+  const { state, actions } = useSessionState();
   const { sizes, startDrag, isDragging } = useResizableColumns({ nav: 280, preview: 380 });
 
   const {
     initializeSession,
     handleChange,
-    handleSave,
-    handleExit,
+    leaveDescription,
     handlePreviewFormatChange,
     handlePreviewPrettyChange,
-  } = useSessionActions({ state, actions, dirtyRef, transport });
+  } = useSessionActions({ state, actions, transport });
 
   const [navMode, setNavMode] = useState<"schema" | "layout">("schema");
   const isDesktop = useMediaQuery("(min-width: 1024px)");
@@ -109,9 +109,7 @@ export default function App({ transport = httpTransport, onBack }: AppProps = {}
     data,
     loading,
     dirty,
-    saving,
-    exiting,
-    sessionEnded,
+    phase,
     selectedPointer,
     errors,
     formats,
@@ -122,6 +120,9 @@ export default function App({ transport = httpTransport, onBack }: AppProps = {}
     showErrorsDialog,
     status,
   } = state;
+
+  const saving = phase.kind === "saving";
+  const exiting = phase.kind === "submitting" || phase.kind === "leaving";
 
   // Visibility is derived, not stored: pruning once here keeps the tree, the
   // layout explorer and the editor in agreement about what the form shows.
@@ -171,11 +172,11 @@ export default function App({ transport = httpTransport, onBack }: AppProps = {}
 
   // Checked before the countdown: saving at the last second closes the session
   // legitimately, and that success must not be relabelled as a timeout.
-  if (sessionEnded) {
+  if (phase.kind === "ended") {
     return (
       <SessionNotice
-        icon={<span className="text-4xl">✓</span>}
-        title={t("Session Ended")}
+        icon={phase.outcome === "completed" && <span className="text-4xl">✓</span>}
+        title={t(phase.outcome === "cancelled" ? "Session cancelled. No answers were submitted." : "Session Ended")}
         message={t("You can close this browser tab.")}
       />
     );
@@ -225,8 +226,9 @@ export default function App({ transport = httpTransport, onBack }: AppProps = {}
               saving={saving}
               exiting={exiting}
               secondsLeft={secondsLeft}
-              onSave={handleSave}
-              onExit={() => handleExit()}
+              onSave={() => actions.requestAction("saving")}
+              onExit={() => actions.requestAction("submitting")}
+              onLeave={() => actions.requestAction("leaving")}
               exitLabel={transport.kind === "wasm" ? t("Export") : t("Exit")}
               exitingLabel={transport.kind === "wasm" ? t("Exporting…") : t("Exiting…")}
               onBack={onBack}
@@ -416,6 +418,12 @@ export default function App({ transport = httpTransport, onBack }: AppProps = {}
               onErrorsClick={errors.size > 0
                 ? () => actions.setShowErrorsDialog(true)
                 : undefined}
+            />
+            <ExitGuardDialog
+              open={phase.kind === "confirming"}
+              description={leaveDescription}
+              onDismiss={() => actions.reopenForm("confirming")}
+              onLeave={actions.confirmLeave}
             />
             <ValidationErrorsDialog
               open={showErrorsDialog}

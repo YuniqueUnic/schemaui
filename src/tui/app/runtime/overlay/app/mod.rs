@@ -58,7 +58,6 @@ impl App {
                 Ok(()) => {
                     overlay.form_state_mut().mark_clean();
                     overlay.set_exit_armed(false);
-                    self.exit_armed = false;
                     self.status.value_updated();
                     if overlay.level() == 1 && self.options.auto_validate {
                         self.run_validation(false);

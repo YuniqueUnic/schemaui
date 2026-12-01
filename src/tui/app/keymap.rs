@@ -75,6 +75,7 @@ struct RawEntry {
 enum RawAction {
     Save,
     Quit,
+    Leave,
     ResetStatus,
     TogglePopup,
     EditComposite,
@@ -308,6 +309,7 @@ impl RawAction {
         match self {
             RawAction::Save => KeyAction::Save,
             RawAction::Quit => KeyAction::Quit,
+            RawAction::Leave => KeyAction::Leave,
             RawAction::ResetStatus => KeyAction::ResetStatus,
             RawAction::TogglePopup => KeyAction::TogglePopup,
             RawAction::EditComposite => KeyAction::EditComposite,

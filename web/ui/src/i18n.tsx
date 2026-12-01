@@ -17,6 +17,10 @@ import {
  */
 export type Locale = "en" | "zh";
 
+export const LEAVE_DESCRIPTION =
+  "This submits the last answers you saved in this session. If you haven’t saved, no answers will be submitted.";
+export const LEAVE_PLAYGROUND_DESCRIPTION = "Your current edits won’t be exported.";
+
 /**
  * Chinese renderings, keyed by the English source string. `{name}` slots in
  * a template are filled by `t`'s second argument. Exported so tests can
@@ -136,14 +140,27 @@ export const zhDictionary: Record<string, string> = {
   "The following fields have validation errors. Click on an error to navigate to the field.":
     "以下字段存在校验错误。点击一条错误即可跳转到对应字段。",
   "Go to field": "前往字段",
-  "Exit blocked": "退出被阻止",
-  "Resolve the remaining schema errors": "解决剩余的 Schema 错误",
-  "Fix the issues below or force exit to emit only the last saved configuration.":
-    "修复下方的问题，或强制退出以仅输出最后保存的配置。",
-  "+{count} more issue(s) hidden. Continue editing to see full details.":
-    "还有 {count} 个问题未显示。继续编辑可查看完整详情。",
+  "Fix the validation error before saving.": "请先修正校验错误，再保存。",
+  "Fix {count} validation errors before saving.": "请先修正 {count} 个校验错误，再保存。",
+  "View Errors": "查看错误",
+  "Draft saved": "草稿已保存",
+  "Kept in this browser only — there is no server to save to": "已保存在当前浏览器中",
+  "Failed to save draft: {reason}": "草稿保存失败：{reason}",
+  "Lost connection to the schemaui server. The session may have been closed or stopped; restart it to continue.":
+    "与 schemaui 服务的连接已断开。会话可能已关闭或停止，请重新启动。",
+  "Unknown error": "未知错误",
+  "Failed to exit session": "退出会话失败",
+  "Session ended successfully": "会话已结束",
+  "Document downloaded": "文档已下载",
+  [LEAVE_DESCRIPTION]: "将提交你在本次会话中最后保存的答案。如果还没保存，退出时不会提交答案。",
+  [LEAVE_PLAYGROUND_DESCRIPTION]: "当前修改不会导出。",
+  "Exit without saving?": "不保存退出？",
+  "Could not validate the form. Try again.": "未能校验表单，请重试。",
+  "Fix the validation errors to submit your current answers.": "请先修正校验错误，再提交当前答案。",
+  "Last saved answers submitted.": "已提交最后保存的答案。",
+  "Session cancelled. No answers were submitted.": "会话已取消，未提交答案。",
   "Back to form": "返回表单",
-  "Force exit with last saved data": "强制退出并使用最后保存的数据",
+  "Exit without saving": "不保存退出",
 
   // Countdown
   "{time} until this session closes": "{time} 后本会话关闭",

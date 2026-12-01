@@ -219,6 +219,7 @@ async fn run() -> anyhow::Result<()> {
       SessionOutcome::Completed(value) => {
           println!("final JSON: {}", serde_json::to_string_pretty(&value)?);
       }
+      SessionOutcome::Cancelled => eprintln!("session cancelled"),
       SessionOutcome::TimedOut => {
           eprintln!("session timed out; nothing was saved");
       }
@@ -528,7 +529,8 @@ fn main() -> Result<()> {
 | `Enter`             | 打开弹窗 / 应用选择                   | `命令` |
 | `Ctrl+E`            | 打开复合编辑器                        | `命令` |
 | `Ctrl+S`            | 保存并验证（覆盖层保持打开）          | `命令` |
-| `Ctrl+Q` / `Ctrl+C` | 退出（脏状态需确认）                  | `命令` |
+| `Ctrl+Q`            | 保存并退出                            | `命令` |
+| `Ctrl+C`            | 不保存退出                            | `命令` |
 | `Esc`               | 取消 / 清除状态（覆盖层：弹出当前层） | `命令` |
 | `Ctrl+?` / `Ctrl+H` | 显示帮助与错误摘要                    | `命令` |
 
@@ -558,6 +560,7 @@ fn main() -> Result<()> {
 | `Ctrl+Up`           | 条目上移                              | `命令` |
 | `Ctrl+Down`         | 条目下移                              | `命令` |
 | `Ctrl+S`            | 保存并验证（覆盖层保持打开）          | `命令` |
+| `Ctrl+C`            | 不保存退出                            | `命令` |
 | `Esc`               | 取消 / 清除状态（覆盖层：弹出当前层） | `命令` |
 | `Ctrl+?` / `Ctrl+H` | 显示帮助与错误摘要                    | `命令` |
 

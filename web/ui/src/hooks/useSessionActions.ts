@@ -4,8 +4,9 @@
  * Handles save, exit, validation, and preview logic.
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { toast } from "sonner";
+import { LEAVE_DESCRIPTION, LEAVE_PLAYGROUND_DESCRIPTION, useI18n } from "../i18n";
 import { httpTransport } from "../transport/httpTransport";
 import type { SchemaUiTransport } from "../transport/types";
 import type { JsonValue, UiAst } from "../types";
@@ -13,7 +14,7 @@ import { applyUiDefaults } from "../ui-ast";
 import { downloadTextFile } from "../utils/downloadFile";
 import { deepClone, setPointerValue } from "../utils/jsonPointer";
 import { errorMessage } from "../utils/requestError";
-import type { useSessionState } from "./useSessionState";
+import type { SessionOperation, useSessionState } from "./useSessionState";
 import { staticSession } from "../generated/session";
 
 type SessionStateHook = ReturnType<typeof useSessionState>;
@@ -21,15 +22,16 @@ type SessionStateHook = ReturnType<typeof useSessionState>;
 interface UseSessionActionsOptions {
   state: SessionStateHook["state"];
   actions: SessionStateHook["actions"];
-  dirtyRef: SessionStateHook["dirtyRef"];
   /** Where the schema pipeline actually runs. Defaults to the HTTP session
    * this hook was written for; the Playground passes a wasm-backed one. */
   transport?: SchemaUiTransport;
 }
 
 export function useSessionActions(
-  { state, actions, dirtyRef, transport = httpTransport }: UseSessionActionsOptions,
+  { state, actions, transport = httpTransport }: UseSessionActionsOptions,
 ) {
+  const { t } = useI18n();
+  const leaveDescription = t(transport.kind === "wasm" ? LEAVE_PLAYGROUND_DESCRIPTION : LEAVE_DESCRIPTION);
   const validationSeq = useRef(0);
   const previewSeq = useRef(0);
   const draftKeyRef = useRef("");
@@ -61,11 +63,11 @@ export function useSessionActions(
   // ============================================
 
   const runValidation = useCallback(
-    async (data: JsonValue): Promise<Map<string, string>> => {
+    async (data: JsonValue): Promise<Map<string, string> | null> => {
       const seq = ++validationSeq.current;
       try {
         const result = await transport.validate(data);
-        if (seq !== validationSeq.current) return new Map();
+        if (seq !== validationSeq.current) return null;
         const errors = new Map<string, string>();
         result.errors?.forEach((err) =>
           errors.set(err.pointer || "", err.message)
@@ -74,7 +76,7 @@ export function useSessionActions(
         return errors;
       } catch (error) {
         console.error("Validation failed", error);
-        return new Map();
+        return null;
       }
     },
     [actions, transport],
@@ -190,140 +192,85 @@ export function useSessionActions(
   ]);
 
   // ============================================
-  // Handle Save
+  // Run the operation accepted by the reducer. All input paths, including
+  // keyboard shortcuts and previously displayed toasts, go through that reducer.
   // ============================================
 
-  const handleSave = useCallback(async () => {
-    if (!state.session) return;
-
-    const validationErrors = await runValidation(state.data);
-    if (validationErrors.size > 0) {
-      toast.error(
-        `Cannot save: ${validationErrors.size} validation error${
-          validationErrors.size > 1 ? "s" : ""
-        } found.`,
-        {
-          duration: 5000,
-          action: {
-            label: "View Errors",
-            onClick: () => actions.setShowErrorsDialog(true),
-          },
-        },
-      );
-      actions.setShowErrorsDialog(true);
-      return;
+  const runOperation = useEffectEvent(async ({ kind, data }: SessionOperation) => {
+    if (kind !== "leaving") {
+      const errors = await runValidation(data);
+      if (!errors || errors.size > 0) {
+        actions.reopenForm(kind);
+        if (!errors) {
+          toast.error(t("Could not validate the form. Try again."));
+        } else if (kind === "saving") {
+          toast.error(
+            t(errors.size === 1
+              ? "Fix the validation error before saving."
+              : "Fix {count} validation errors before saving.", { count: errors.size }),
+            {
+              duration: 5000,
+              action: { label: t("View Errors"), onClick: () => actions.setShowErrorsDialog(true) },
+            },
+          );
+          actions.setShowErrorsDialog(true);
+        } else {
+          toast.warning(t("Fix the validation errors to submit your current answers."), {
+            description: leaveDescription,
+            duration: 10000,
+            action: { label: t("Exit without saving"), onClick: () => actions.requestAction("leaving") },
+          });
+        }
+        return;
+      }
     }
 
-    actions.setSaving(true);
     try {
-      await transport.save(state.data);
-      actions.markSaved();
-      // localStorage is NOT cleared here: it is an independent crash-recovery
-      // layer that protects against power-cuts and process crashes. A backend
-      // save writes to disk on the server side; the browser draft guards against
-      // the opposite failure. Both layers can co-exist. localStorage is only
-      // cleared once the session ends with a successful commit.
-      toast.success(
-        transport.kind === "wasm"
+      if (kind === "saving") {
+        await transport.save(data);
+        actions.markSaved();
+        toast.success(t(transport.kind === "wasm"
           ? "Kept in this browser only — there is no server to save to"
-          : "Draft saved",
-      );
-    } catch (error) {
-      console.error("Save failed", error);
-      toast.error(`Failed to save draft: ${errorMessage(error, "unknown error")}`);
-      actions.setSaving(false);
-    }
-  }, [state.session, state.data, actions, runValidation, transport]);
+          : "Draft saved"));
+        return;
+      }
 
-  // ============================================
-  // Handle Exit
-  // ============================================
+      const outcome = await transport.exit(data, kind === "submitting");
+      if (outcome === "cancelled") {
+        actions.endSession(outcome);
+        toast.info(t("Session cancelled. No answers were submitted."));
+        return;
+      }
 
-  const forceExit = useCallback(async () => {
-    actions.setExiting(true);
-    try {
-      await transport.exit(state.data, false); // commit=false
-      clearLocalStorage();
-      actions.setSessionEnded(true);
-      toast.success("Session aborted (changes discarded)");
-    } catch (error) {
-      console.error("Exit failed", error);
-      toast.error("Failed to exit session");
-      actions.setExiting(false);
-    }
-  }, [state.data, actions, clearLocalStorage, transport]);
-
-  const handleExit = useCallback(async (force = false) => {
-    // Prevent multiple exit attempts
-    if (state.sessionEnded || state.exiting) return;
-
-    // Force exit: skip all checks, discard changes
-    if (force) {
-      await forceExit();
-      return;
-    }
-
-    // Normal exit: check for validation errors first
-    const validationErrors = await runValidation(state.data);
-    const hasErrors = validationErrors.size > 0;
-
-    if (hasErrors) {
-      toast.warning("Cannot exit: please fix validation errors first.", {
-        duration: 10000,
-        action: {
-          label: "Force Exit",
-          onClick: () => void forceExit(),
-        },
-      });
-      return;
-    }
-
-    // Check for unsaved changes
-    const isDirty = dirtyRef.current;
-    if (isDirty) {
-      toast.warning("You have unsaved changes. Please save before exiting.", {
-        duration: 10000,
-        action: {
-          label: "Force Exit",
-          onClick: () => void forceExit(),
-        },
-      });
-      return;
-    }
-
-    // Clean exit: no errors, no unsaved changes
-    actions.setExiting(true);
-    try {
-      await transport.exit(state.data, true); // commit=true
-      // There is no server session for the wasm transport to hand the
-      // finished document to, so "ending" the session means downloading it.
-      if (transport.kind === "wasm") {
+      let message;
+      if (kind === "leaving") {
+        message = t("Last saved answers submitted.");
+      } else if (transport.kind === "wasm") {
         const format = state.previewFormat || "json";
         downloadTextFile(`document.${format}`, state.previewPayload, previewMimeType(format));
+        message = t("Document downloaded");
+      } else {
+        message = t("Session ended successfully");
       }
       clearLocalStorage();
-      actions.setSessionEnded(true);
-      toast.success(
-        transport.kind === "wasm" ? "Document downloaded" : "Session ended successfully",
-      );
+      actions.endSession(outcome);
+      toast.success(message);
     } catch (error) {
-      console.error("Exit failed", error);
-      toast.error("Failed to exit session");
-      actions.setExiting(false);
+      actions.reopenForm(kind);
+      if (kind === "saving") {
+        toast.error(t("Failed to save draft: {reason}", { reason: t(errorMessage(error, "Unknown error")) }));
+      } else {
+        toast.error(t("Failed to exit session"));
+      }
     }
-  }, [
-    state.sessionEnded,
-    state.exiting,
-    state.data,
-    state.previewFormat,
-    state.previewPayload,
-    dirtyRef,
-    actions,
-    clearLocalStorage,
-    forceExit,
-    runValidation,
-    transport,
-  ]);
+  });
+
+  const phase = state.phase;
+  useEffect(() => {
+    if (phase.kind === "saving" || phase.kind === "submitting" || phase.kind === "leaving") {
+      void runOperation(phase);
+    }
+  }, [phase]);
 
   // ============================================
   // Handle Preview Format/Pretty Change
@@ -343,22 +290,22 @@ export function useSessionActions(
   // Keyboard Shortcuts
   // ============================================
 
+  const { requestAction } = actions;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        handleSave();
+        requestAction("saving");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave]);
+  }, [requestAction]);
 
   return {
     initializeSession,
     handleChange,
-    handleSave,
-    handleExit,
+    leaveDescription,
     handlePreviewFormatChange,
     handlePreviewPrettyChange,
   };

@@ -134,9 +134,10 @@ export function createWasmTransport(
     // layer (see useSessionActions) is the only durability this mode has.
     async save(): Promise<void> {},
 
-    // There is no server session to end. `useSessionActions.handleExit`
-    // checks `kind === "wasm"` and triggers a file download instead — that is
-    // what "ending" a Playground session actually means.
-    async exit(): Promise<void> {},
+    // Exit exports the current Playground document. Exit without saving
+    // closes it without exporting the browser draft.
+    async exit(_data, commit) {
+      return commit ? "completed" : "cancelled";
+    },
   };
 }

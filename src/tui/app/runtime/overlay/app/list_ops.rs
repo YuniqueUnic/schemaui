@@ -49,7 +49,6 @@ impl App {
                     (changed, label)
                 };
 
-                self.exit_armed = false;
                 self.status.value_updated();
                 if let Some(label) = label {
                     self.status.set_raw(format!("Selected entry {}", label));
@@ -137,7 +136,6 @@ impl App {
             }
         }
 
-        self.exit_armed = false;
         self.status
             .set_raw(format!("Switched to variant #{}", variant_index + 1));
         self.setup_overlay_validator();

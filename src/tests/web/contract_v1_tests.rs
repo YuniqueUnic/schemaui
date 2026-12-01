@@ -13,7 +13,7 @@ use std::thread;
 use serde_json::{Value, json};
 use ureq::Agent;
 
-use super::harness::{reserve_port, test_http_agent, wait_until_ready};
+use super::harness::{post_json, reserve_port, test_http_agent, wait_until_ready};
 use crate::web::session::ServeOptions;
 use crate::{FrontendOptions, SchemaUI};
 
@@ -175,23 +175,6 @@ fn a_session_without_a_theme_does_not_pretend_to_have_one() {
             "an unadvertised capability must not be silently routable"
         );
     });
-}
-
-fn post_json(agent: &Agent, url: &str, body: &str) -> (u16, Value) {
-    let mut response = agent
-        .post(url)
-        .content_type("application/json")
-        .send(body)
-        .expect("request should reach the server");
-    let status = response.status().as_u16();
-    let raw = response
-        .body_mut()
-        .read_to_string()
-        .expect("response body should be readable");
-    (
-        status,
-        serde_json::from_str(&raw).unwrap_or_else(|_| Value::String(raw)),
-    )
 }
 
 #[test]

@@ -238,7 +238,8 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
 | Lists       | `Ctrl+N`, `Ctrl+D`, `Ctrl+←/→`, `Ctrl+↑/↓`                                     | Add/delete/select/reorder entries           |
 | Overlay     | `Ctrl+E` (open), `Ctrl+S` (save), `Esc` / `Ctrl+Q` (pop), collection shortcuts | Manage nested overlays & collection entries |
 | Persistence | `Ctrl+S`                                                                       | Save + validate main form                   |
-| Exit        | `Ctrl+Q`, `Ctrl+C`                                                             | Arm quit / confirm quit                     |
+| Exit        | `Ctrl+Q`                                                                       | Save & Exit                                 |
+| Exit        | `Ctrl+C`                                                                       | Exit without saving                         |
 
 Every shortcut runs through `InputRouter` so overlay and main views behave
 identically unless explicitly overridden.

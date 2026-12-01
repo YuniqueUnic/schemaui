@@ -1,4 +1,5 @@
 import type {
+  ExitOutcome,
   JsonValue,
   PreviewResponse,
   RenderedSvg,
@@ -40,8 +41,8 @@ export interface SchemaUiTransport {
   preview(data: JsonValue, format: string, pretty: boolean): Promise<PreviewResponse>;
   /** Persist a draft. A no-op where there is nowhere durable to write it. */
   save(data: JsonValue): Promise<void>;
-  /** End the session. A no-op where there is no server session to end. */
-  exit(data: JsonValue, commit: boolean): Promise<void>;
+  /** End the session and report whether a value was submitted. */
+  exit(data: JsonValue, commit: boolean): Promise<ExitOutcome>;
   /**
    * Render a diagram on demand, when the backend has the renderer at all.
    * Optional rather than always-present: its absence — like a session whose

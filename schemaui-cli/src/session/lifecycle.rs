@@ -16,6 +16,9 @@ use schemaui::{OutputOptions, SessionOutcome};
 /// own timeout result.
 pub const EXIT_TIMEOUT: i32 = 4;
 
+/// Exit status for a session the user closed without submitting.
+pub const EXIT_CANCELLED: i32 = 130;
+
 /// Convert a `--timeout` value in seconds into a deadline budget.
 ///
 /// `0` means "no deadline" — the convention the wrapper scripts already
@@ -63,9 +66,8 @@ pub(crate) fn run(
 
 /// Apply a finished session to the process: write the value, or exit.
 ///
-/// A timed-out session writes nothing on purpose. The user was warned by the
-/// countdown; persisting a half-filled form would hand the caller a file that
-/// looks like a real answer.
+/// Only a submitted value produces outputs and records. Cancellation and
+/// timeout each report their own exit code without writing a partial form.
 fn finish(
     outcome: SessionOutcome,
     output: Option<OutputOptions>,
@@ -81,6 +83,10 @@ fn finish(
                 Some(archive) => archive.with_schemas(write_outputs),
                 None => write_outputs(),
             }
+        }
+        SessionOutcome::Cancelled => {
+            eprintln!("schemaui: session cancelled; no output was written");
+            std::process::exit(EXIT_CANCELLED);
         }
         SessionOutcome::TimedOut => {
             eprintln!("schemaui: session timed out; no output was written");
