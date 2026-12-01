@@ -1,6 +1,8 @@
 use std::io::{self, Write};
 
 use anyhow::{Context, Result};
+#[cfg(feature = "yaml")]
+use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 use super::DocumentFormat;
@@ -106,7 +108,8 @@ fn serialize_value(value: &Value, options: &OutputOptions) -> Result<String> {
                 no_lang_directive: true,
                 folded_wrap_chars: usize::MAX,
             };
-            serde_saphyr::to_string_with_options(value, options).context("failed to serialize YAML")
+            serde_saphyr::to_string_with_options(&YamlValue(value), options)
+                .context("failed to serialize YAML")
         }
         #[cfg(feature = "toml")]
         DocumentFormat::Toml => serialize_toml(value, options.pretty),
@@ -116,6 +119,32 @@ fn serialize_value(value: &Value, options: &OutputOptions) -> Result<String> {
         payload.push('\n');
     }
     Ok(payload)
+}
+
+#[cfg(feature = "yaml")]
+struct YamlValue<'a>(&'a Value);
+
+#[cfg(feature = "yaml")]
+impl Serialize for YamlValue<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::String(text) if libyaml_rejects_block_indentation(text) => {
+                serde_saphyr::DoubleQuoted(text).serialize(serializer)
+            }
+            Value::Array(items) => serializer.collect_seq(items.iter().map(YamlValue)),
+            Value::Object(fields) => {
+                serializer.collect_map(fields.iter().map(|(key, value)| (key, YamlValue(value))))
+            }
+            other => other.serialize(serializer),
+        }
+    }
+}
+
+#[cfg(feature = "yaml")]
+fn libyaml_rejects_block_indentation(text: &str) -> bool {
+    // Valid YAML (spec Example 8.2), but libyaml rejects a tab while it detects the indentation
+    // (0.2.5, scanner.c:2990), and serde-saphyr 2.2 leaves that indentation implicit here.
+    text.trim_start_matches('\n').starts_with('\t') && text.contains('\n')
 }
 
 #[cfg(feature = "toml")]

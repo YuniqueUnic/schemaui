@@ -65,6 +65,46 @@ fn yaml_preserves_trailing_newlines_in_the_last_block_scalar() {
     }
 }
 
+#[cfg(feature = "yaml")]
+fn assert_yaml_output(value: serde_json::Value, expected: &str) {
+    let payload = OutputOptions::new(DocumentFormat::Yaml)
+        .render(&value)
+        .unwrap();
+    assert_eq!(payload, expected);
+    assert_eq!(
+        parse_document_str(&payload, DocumentFormat::Yaml).unwrap(),
+        value
+    );
+}
+
+#[cfg(feature = "yaml")]
+#[test]
+fn yaml_quotes_a_multiline_string_starting_with_a_tab() {
+    assert_yaml_output(json!("\tstart\t\n"), "\"\\tstart\\t\\n\"\n");
+}
+
+#[cfg(feature = "yaml")]
+#[test]
+fn yaml_quotes_a_tab_after_leading_empty_lines() {
+    assert_yaml_output(
+        json!({"lines": ["\n\n\tsecond\n\n"]}),
+        "lines:\n- \"\\n\\n\\tsecond\\n\\n\"\n",
+    );
+}
+
+#[cfg(feature = "yaml")]
+#[test]
+fn yaml_preserves_readable_blocks_and_key_order_around_a_quoted_value() {
+    assert_yaml_output(
+        json!({"z": "first\n\tsecond", "a": "\tbefore\n", "m": " \tindented\nnormal\n"}),
+        concat!(
+            "z: |-\n  first\n  \tsecond\n",
+            "a: \"\\tbefore\\n\"\n",
+            "m: |2\n   \tindented\n  normal\n",
+        ),
+    );
+}
+
 #[cfg(feature = "toml")]
 fn render_toml(value: &serde_json::Value, pretty: bool) -> anyhow::Result<String> {
     OutputOptions::new(DocumentFormat::Toml)
