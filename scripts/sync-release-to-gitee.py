@@ -28,10 +28,21 @@ newest release first leaves it stranded at the bottom of the list. The newest
 release must be the one a visitor sees first, which is only true if the records
 were created in ascending version order.
 
+The mirror carries binaries for the newest MIRRORED_RELEASES releases only.
+Gitee caps a repository's attachments at 1 GB in total, and mirroring every
+release ran out of it at 0.10.0: each upload then failed with 400 "文件大小已超出
+仓库附件配额", leaving the newest release on Gitee without binaries, which is the
+only one the installer ever asks for. Every run therefore removes the attachments
+of older releases before it uploads anything. Their release records, notes and
+tags stay, and GitHub keeps every binary. A --tag older than the window is
+refused rather than uploaded only to be removed by the next run.
+
 --check reports the same differences without writing and exits non-zero when it
-finds any, so CI can assert the mirror still matches GitHub. --all discovers the
-release list from GitHub instead of being given one, which is what lets the
-scheduled check notice a release the mirror never received at all.
+finds any, so CI can assert the mirror still matches GitHub. An attachment left
+on a release outside the window counts as a difference, so the scheduled check
+notices the quota filling up again. --all discovers the release list from GitHub
+instead of being given one, which is what lets that check notice a release the
+mirror never received at all.
 """
 from __future__ import annotations
 
@@ -62,6 +73,12 @@ GITEE_API = "https://gitee.com/api/v5"
 # rather than GitHub's, so stop before uploading instead of half-failing.
 GITEE_MAX_ASSET_BYTES = 100 * 1024 * 1024
 
+# How many of the newest releases keep their binaries on the mirror. A release
+# is about 46 MB across its eleven targets, so five use about a quarter of
+# Gitee's 1 GB attachment quota and leave room for releases to grow. The
+# installer only downloads the newest; the rest are there to roll back to.
+MIRRORED_RELEASES = 5
+
 TIMEOUT = 120
 UPLOAD_TIMEOUT = 600
 
@@ -91,8 +108,8 @@ def parse_args() -> argparse.Namespace:
         "--all",
         action="store_true",
         help=(
-            "every release the mirror covers, discovered from GitHub; meant for "
-            "the scheduled check, where a list would go stale"
+            f"the newest {MIRRORED_RELEASES} releases, discovered from GitHub; "
+            "meant for the scheduled check, where a list would go stale"
         ),
     )
     parser.add_argument("--repo", default=DEFAULT_REPO, help="GitHub repo in owner/name form")
@@ -149,10 +166,13 @@ def mirrored_tags(repo: str) -> list[str]:
         )
         if not isinstance(batch, list) or not batch:
             break
+        # A draft has no public assets to mirror, and counting one would push a
+        # published release out of the window.
         tags += [
             release["tag_name"]
             for release in batch
             if str(release.get("tag_name", "")).startswith(MIRRORED_TAG_PREFIX)
+            and not release.get("draft")
         ]
         if len(batch) < 100:
             break
@@ -334,13 +354,68 @@ def gitee_attachments(gitee_repo: str, release_id: int, token: str) -> list[dict
     also mixes in the two source archives Gitee generates, which are not
     attachments and cannot be deleted.
     """
-    attachments = request_json(gitee_url(f"/repos/{gitee_repo}/releases/{release_id}/attach_files", token))
+    path = f"/repos/{gitee_repo}/releases/{release_id}/attach_files"
+    # Gitee's default page holds 20; ask for its maximum so duplicates of all
+    # eleven targets still fit on the one page read here.
+    attachments = request_json(gitee_url(path, token, per_page="100"))
     return attachments if isinstance(attachments, list) else []
 
 
 def gitee_delete_attachment(gitee_repo: str, release_id: int, attachment_id: int, token: str) -> None:
     path = f"/repos/{gitee_repo}/releases/{release_id}/attach_files/{attachment_id}"
     request_bytes(gitee_url(path, token), method="DELETE")
+
+
+def gitee_releases(gitee_repo: str, token: str) -> list[dict]:
+    """List every release record on the mirror, paging until a short page."""
+    releases: list[dict] = []
+    page = 1
+    while True:
+        path = f"/repos/{gitee_repo}/releases"
+        batch = request_json(gitee_url(path, token, per_page="100", page=str(page)))
+        if not isinstance(batch, list) or not batch:
+            break
+        releases += batch
+        if len(batch) < 100:
+            break
+        page += 1
+    return releases
+
+
+def prune_old_releases(gitee_repo: str, window: list[str], token: str, dry_run: bool) -> int:
+    """Remove the attachments of every mirrored release outside the window.
+
+    Runs before anything is uploaded, so a new release finds the room the old
+    ones gave up. The records themselves stay: deleting one would reorder
+    Gitee's release list (see requested_tags), and its notes still point a
+    visitor to GitHub, which keeps every binary. Only tags under
+    MIRRORED_TAG_PREFIX are touched; anything else on the mirror is not this
+    script's to manage.
+
+    Returns the number of attachments outside the window, removed or not.
+    """
+    keep = set(window)
+    stale = 0
+    for release in gitee_releases(gitee_repo, token):
+        tag = str(release.get("tag_name", ""))
+        if not tag.startswith(MIRRORED_TAG_PREFIX) or tag in keep:
+            continue
+        attachments = gitee_attachments(gitee_repo, release["id"], token)
+        if not attachments:
+            continue
+        stale += len(attachments)
+        megabytes = sum(int(attachment.get("size") or 0) for attachment in attachments) / 2**20
+        summary = (
+            f"{len(attachments)} attachment(s), {megabytes:.1f} MB, "
+            f"older than the newest {MIRRORED_RELEASES} releases"
+        )
+        if dry_run:
+            print(f"{tag}: would remove {summary}")
+            continue
+        for attachment in attachments:
+            gitee_delete_attachment(gitee_repo, release["id"], attachment["id"], token)
+        print(f"{tag}: removed {summary}")
+    return stale
 
 
 def prune_duplicates(
@@ -465,8 +540,8 @@ def mirror_tag(
 
 def main() -> int:
     args = parse_args()
-    tags = mirrored_tags(args.repo) if args.all else requested_tags(args.tag)
-    if not tags:
+    requested = requested_tags(args.tag)
+    if not args.all and not requested:
         raise SyncError("pass at least one --tag, or --all")
 
     token = os.environ.get("GITEE_TOKEN", "")
@@ -476,11 +551,25 @@ def main() -> int:
     if not token:
         raise SyncError("GITEE_TOKEN is not set")
 
+    published = mirrored_tags(args.repo)
+    if not published:
+        # Every release would fall outside an empty window and the whole mirror
+        # would be pruned, so an empty list is a failed read, not a fact.
+        raise SyncError(f"GitHub lists no {MIRRORED_TAG_PREFIX}* releases in {args.repo}")
+    window = published[-MIRRORED_RELEASES:]
+    tags = window if args.all else requested
+    outside = [tag for tag in tags if tag not in window]
+    if outside:
+        raise SyncError(
+            f"{', '.join(outside)}: the mirror keeps binaries for the newest "
+            f"{MIRRORED_RELEASES} releases only, {window[0]} onwards"
+        )
+
     # --check is --dry-run that also fails, so a CI job can assert the mirror
     # matches GitHub without ever writing to it.
     dry_run = args.dry_run or args.check
 
-    differences = 0
+    differences = prune_old_releases(args.gitee_repo, window, token, dry_run)
     for tag in tags:
         differences += mirror_tag(
             tag,

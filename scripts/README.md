@@ -128,10 +128,10 @@ python3 scripts/sync-release-to-gitee.py --tag schemaui-cli-v0.8.0
 python3 scripts/sync-release-to-gitee.py --tag schemaui-cli-v0.8.0 --dry-run
 python3 scripts/sync-release-to-gitee.py --tag schemaui-cli-v0.8.0 --check
 
-# 回填多个历史 release（单个 --tag 内用空格或逗号分隔）
-python3 scripts/sync-release-to-gitee.py --tag "schemaui-cli-v0.7.0 schemaui-cli-v0.7.1"
+# 补传多个 release（单个 --tag 内用空格或逗号分隔；只接受最新 5 版以内的 tag）
+python3 scripts/sync-release-to-gitee.py --tag "schemaui-cli-v0.10.0 schemaui-cli-v0.10.1"
 
-# 校验镜像负责的全部 release（列表从 GitHub 发现，不写任何东西）
+# 校验最新 5 版与 GitHub 一致、更旧的版本不再占附件（列表从 GitHub 发现，不写任何东西）
 python3 scripts/sync-release-to-gitee.py --all --check
 ```
 
@@ -147,8 +147,15 @@ python3 scripts/sync-release-to-gitee.py --all --check
   看得到）
 - 同名附件若出现多份（例如两个回填进程并行），会自动只保留一份：优先保留大小与
   GitHub 一致的副本，其余删除
-- `--check` 只校验镜像是否与 GitHub 一致，发现任何差异（缺失 / 重复 / 大小不符）
-  时以非零码退出，供 CI 断言
+- **镜像只保留最新 5 版（`MIRRORED_RELEASES`）的二进制**。Gitee 一个仓库的附件
+  总共只有 1 GB，每版约 46 MB（11 个目标平台），全部镜像在 0.10.0 时用满了配额，
+  之后上传都回 `400 文件大小已超出仓库附件配额`，Gitee
+  上最新一版因此没有二进制，
+  而安装脚本恰恰只下载最新一版。所以每次运行先删掉更旧版本的附件、再上传；旧版本
+  的 release 记录、说明和 tag 保留，二进制在 GitHub 上一直都有。`--tag` 指向
+  更旧的版本会直接报错，不上传了再被下一次运行删掉
+- `--check` 只校验镜像是否与 GitHub 一致，发现任何差异（缺失 / 重复 / 大小不符 /
+  最新 5 版之外仍有附件）时以非零码退出，供 CI 断言
 - `--gitee-repo` 可覆盖镜像仓库；release 关联的提交取自 tag 自身指向的 commit
   （会解引用附注标签），不用分支名，否则 Gitee 上若缺该 tag 会被建到错误位置
 - **前提：Gitee 必须已持有该 tag 指向的 commit**。创建 release 会让 Gitee 去建
@@ -158,9 +165,9 @@ python3 scripts/sync-release-to-gitee.py --all --check
   `git push https://gitee.com/Credhat/schemaui.git refs/tags/<tag>` 再重跑
 - 由 `cd.yml` 的 `mirror-to-gitee` 作业在 `upload-assets` 之后自动调用；历史
   release 用 `workflow_dispatch` 的 `gitee_tags` 输入触发
-  `mirror-to-gitee-manual` 回填
-- `--all` 从 GitHub 分页发现镜像负责的全部 release（`schemaui-cli-*`），与
-  `--tag` 互斥。它是给定时自检用的：镜像失败是**静默**的——某个 release
+  `mirror-to-gitee-manual` 补传（限最新 5 版以内）
+- `--all` 从 GitHub 分页发现 `schemaui-cli-*` release、取最新 5 版，与 `--tag`
+  互斥。它是给定时自检用的：镜像失败是**静默**的——某个 release
   压根没镜像过去时，与从未发过版无法区分。所以 `cd.yml` 的 `mirror-check`
   作业每周一跑一次 `--all --check`，有任何漂移就以非零码退出
 
