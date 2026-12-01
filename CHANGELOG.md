@@ -45,6 +45,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+
+
+## [0.18.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-v0.17.1...schemaui-v0.18.0) - 2026-12-01
+
+
+### Breaking Changes
+
+- **tui:** **BREAKING** unify rich previews and modal transitions ([#218](https://github.com/YuniqueUnic/schemaui/pull/218))([#218](https://github.com/YuniqueUnic/schemaui/pull/218), @YuniqueUnic)
+
+
+
+
+### Features
+
+- **tui:** add rich controls and responsive native image previews ([#214](https://github.com/YuniqueUnic/schemaui/pull/214))([#214](https://github.com/YuniqueUnic/schemaui/pull/214), @YuniqueUnic)
+
+- **rich:** support image figures in fields and options ([#219](https://github.com/YuniqueUnic/schemaui/pull/219))([#219](https://github.com/YuniqueUnic/schemaui/pull/219), @YuniqueUnic)
+
+- **tui:** bind contextual keys to field and host commands ([#220](https://github.com/YuniqueUnic/schemaui/pull/220))([#220](https://github.com/YuniqueUnic/schemaui/pull/220), @YuniqueUnic)
+
+
+
+
+
+
+
+
+### Refactors
+
+- **web:** split App.tsx along its panes([#228](https://github.com/YuniqueUnic/schemaui/pull/228), @YuniqueUnic)
+
+
+
+
+
+
+
+
+### Contributors
+
+- @YuniqueUnic
+
+
 ## [0.17.1](https://github.com/YuniqueUnic/schemaui/compare/schemaui-v0.17.0...schemaui-v0.17.1) - 2026-12-01
 
 
