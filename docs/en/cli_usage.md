@@ -174,10 +174,9 @@ from the in-memory defaults before validation/output.
 
 ## 4. Output & Persistence
 
-- `-o, --output <DEST>` takes one or more space-separated destinations in a
-  single occurrence; pass `-` to include stdout alongside files. The flag is
-  greedy: place it after all other flags and do not repeat it. Extensions
-  (`.json`, `.yaml`, `.toml`) drive `DocumentFormat`.
+- Repeat `-o, --output <DEST>` or list several destinations after one
+  occurrence. Use `-` for stdout. Prefix a file name starting with a dash with
+  `./`.
 - When no destination is set, the CLI writes to stdout. Pass
   `--temp-file <PATH>` if you explicitly want a fallback file instead.
 - `--no-pretty` toggles compact serialization; pretty output is the default.
@@ -186,6 +185,65 @@ from the in-memory defaults before validation/output.
 
 Internally this is powered by `io::output::OutputOptions` so embedding projects
 can reuse the exact same serialization logic.
+
+### Workspace records
+
+| Endpoint                     | `--schema` / `--config` reads                                       | `-o` writes                          |
+| ---------------------------- | ------------------------------------------------------------------- | ------------------------------------ |
+| `-`                          | Standard input                                                      | Standard output                      |
+| File path                    | The named file                                                      | The named file                       |
+| URL or inline document       | The document                                                        | —                                    |
+| `record:<topic>`             | The latest schema or answer for this topic in the current workspace | This run's schema and answer         |
+| `record:<workspace>/<topic>` | The same lookup in the named workspace                              | The same pair in the named workspace |
+
+Use `schemaui web --schema form.json -o record:deploy` to save the submitted
+answer and its resolved schema. To ask again with the last answer prefilled, run
+`schemaui web --schema record:deploy --config record:deploy -o record:deploy`.
+Add `-o export.yaml -o -` to also write a YAML file and print the same YAML to
+stdout. Plain `--schema -` with no output destination reads stdin and writes
+stdout.
+
+Each topic and optional workspace is a single directory name without separators,
+line breaks or surrounding whitespace. The prefix `record:` selects a record
+endpoint. To use a YAML mapping beginning with that prefix, pass it through a
+file or stdin.
+
+`schemaui record-dir` prints the current workspace's absolute record directory
+and creates nothing. Set `SCHEMAUI_HOME` to override the record home. An empty
+value selects the platform default, and a relative path starts at the current
+directory. Drafts continue using their state directory.
+
+| Platform                    | Default record home                                                    |
+| --------------------------- | ---------------------------------------------------------------------- |
+| macOS                       | `~/Library/Application Support/schemaui/records`                       |
+| Linux and other XDG systems | `$XDG_DATA_HOME/schemaui/records` or `~/.local/share/schemaui/records` |
+| Windows                     | `%LOCALAPPDATA%\schemaui\records`                                      |
+
+The workspace is the outermost Git repository containing the current directory
+after resolving symlinks. The search stops before the user's home directory or
+the filesystem root. If it selects a linked worktree, it continues from its main
+repository. Outside Git, the current directory supplies the name (`root` at the
+filesystem root).
+
+Before starting the UI, the CLI announces two absolute paths per distinct record
+on stderr, in this order.
+
+```text
+schemaui: record schema <ABS_PATH>
+schemaui: record answer <ABS_PATH>
+```
+
+Saving publishes the resolved schema in `schemas/` and the submitted answer in
+`answers/`. When a session times out or exits without a value, no record is
+written. Web Force Exit returns the last saved value and records it just like a
+file destination. Both names use `<topic>-YYYYMMDD-HHMMSS.<ext>` with one local
+timestamp per run (UTC if the system cannot determine its local offset). The
+schema keeps its detected format, with JSON as the default. The answer follows
+the explicit file output format, then the config extension, then the schema
+extension, then the default format (JSON in the standard CLI). Existing records
+require `--force`. Reading selects the latest timestamp for the exact topic
+among `.json`, `.yaml`, `.yml` and `.toml` files. A missing topic reports the
+directory searched.
 
 ## 5. Argument Reference
 

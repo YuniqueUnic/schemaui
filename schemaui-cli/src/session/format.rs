@@ -25,14 +25,12 @@ pub struct FormatResolution {
 }
 
 pub fn resolve_format_hint(
-    path_hint: Option<&str>,
+    path: &Path,
     label: &str,
     diagnostics: &mut DiagnosticCollector,
 ) -> FormatResolution {
-    if let Some(path) = path_hint
-        && path != "-"
-    {
-        match probe_format_from_extension(Path::new(path)) {
+    if path != Path::new("-") {
+        match probe_format_from_extension(path) {
             ExtensionFormat::Known(format) => {
                 return FormatResolution {
                     hint: FormatHint {
@@ -49,7 +47,7 @@ pub fn resolve_format_hint(
                 diagnostics.push_input(
                     label,
                     format!(
-                        "{label} '{path}' requires {format_name} support, but this build lacks the '{feature_flag}' feature"
+                        "{label} '{0}' requires {format_name} support, but this build lacks the '{feature_flag}' feature", path.display()
                     ),
                 );
                 return FormatResolution {

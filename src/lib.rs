@@ -2,6 +2,7 @@
 #![doc = include_str!("../README.md")]
 
 mod core;
+pub mod dirs;
 pub mod draft;
 pub mod io;
 #[cfg(feature = "tui")]

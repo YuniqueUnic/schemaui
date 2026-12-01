@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use crate::draft::{DraftStore, StateDirLayout, state_dir_in};
+use crate::{
+    dirs::{Layout, UserDir},
+    draft::DraftStore,
+};
 
 /// A directory this test owns outright, removed when it drops.
 struct TempDir(PathBuf);
@@ -32,48 +35,62 @@ impl Drop for TempDir {
 }
 
 #[test]
-fn every_platform_puts_drafts_where_that_platform_keeps_state() {
-    // Testable on any host precisely because the layout is a parameter: the
-    // Windows and Linux rules are otherwise only ever exercised by whoever
-    // happens to run CI on them.
+fn state_and_data_follow_the_platform_directory_layout() {
     let home = Path::new("/home/ada");
-    let xdg = Path::new("/home/ada/.state");
-    let local_app_data = Path::new("C:\\Users\\Ada\\AppData\\Local");
-
-    assert_eq!(
-        state_dir_in(StateDirLayout::MacOs, Some(home), None, None),
-        Some(PathBuf::from(
-            "/home/ada/Library/Application Support/schemaui"
-        ))
-    );
-    assert_eq!(
-        state_dir_in(StateDirLayout::Xdg, Some(home), None, None),
-        Some(PathBuf::from("/home/ada/.local/state/schemaui"))
-    );
-    assert_eq!(
-        state_dir_in(StateDirLayout::Xdg, Some(home), Some(xdg), None),
-        Some(PathBuf::from("/home/ada/.state/schemaui")),
-        "XDG_STATE_HOME outranks the default, which is the point of setting it"
-    );
-    assert_eq!(
-        state_dir_in(
-            StateDirLayout::Windows,
-            Some(home),
-            None,
-            Some(local_app_data)
-        ),
-        Some(PathBuf::from("C:\\Users\\Ada\\AppData\\Local").join("schemaui"))
-    );
+    let app_data = Path::new(r"C:\Users\Ada\AppData\Local");
+    for (kind, xdg_default) in [(UserDir::State, "state"), (UserDir::Data, "share")] {
+        for (layout, home, xdg, local_app_data, expected) in [
+            (
+                Layout::MacOs,
+                Some(home),
+                None,
+                None,
+                home.join("Library/Application Support"),
+            ),
+            (
+                Layout::Windows,
+                Some(home),
+                None,
+                Some(app_data),
+                app_data.to_owned(),
+            ),
+            (
+                Layout::Xdg,
+                Some(home),
+                None,
+                None,
+                home.join(".local").join(xdg_default),
+            ),
+            (
+                Layout::Xdg,
+                Some(home),
+                Some(Path::new("/xdg")),
+                None,
+                PathBuf::from("/xdg"),
+            ),
+            (
+                Layout::Xdg,
+                None,
+                Some(Path::new("/xdg")),
+                None,
+                PathBuf::from("/xdg"),
+            ),
+        ] {
+            assert_eq!(
+                kind.resolve_in(layout, home, xdg, local_app_data),
+                Some(expected.join("schemaui"))
+            );
+        }
+    }
 }
 
 #[test]
-fn a_platform_that_offers_nowhere_gets_no_draft_rather_than_a_guess() {
-    assert_eq!(state_dir_in(StateDirLayout::Xdg, None, None, None), None);
-    assert_eq!(
-        state_dir_in(StateDirLayout::Windows, None, None, None),
-        None
-    );
-    assert_eq!(state_dir_in(StateDirLayout::MacOs, None, None, None), None);
+fn a_platform_that_offers_nowhere_gets_no_directory() {
+    for layout in [Layout::Windows, Layout::MacOs, Layout::Xdg] {
+        for kind in [UserDir::State, UserDir::Data] {
+            assert_eq!(kind.resolve_in(layout, None, None, None), None);
+        }
+    }
 }
 
 #[test]

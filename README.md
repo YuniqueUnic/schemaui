@@ -190,9 +190,8 @@ schemaui web -s ./schema.json -c ./config.yaml -p 8787 -o ./out.json
 
 Workflow in the browser: edit fields → **Save** keeps the session open → **Save
 & Exit** (or Exit) shuts down the temporary server and emits the value through
-configured `-o` destinations. Note that `-o` is greedy: put every other flag
-before it, and pass multiple destinations space-separated in one occurrence
-(`-o ./out.json -`) rather than repeating the flag.
+configured `-o` destinations. Use `-o ./out.json -o -` to write a file and print
+the answer.
 
 Full CLI manual: [`docs/en/cli_usage.md`](./docs/en/cli_usage.md#11-web-mode).
 
@@ -824,13 +823,19 @@ winget install --id YuniqueUnic.schemaui-cli --exact --source winget
 The installed binary is `schemaui`. If you omit a mode subcommand, it defaults
 to the **TUI**. Explicit modes:
 
-| Command                       | Purpose                                            |
-| ----------------------------- | -------------------------------------------------- |
-| `schemaui web`                | Interactive browser editor (embedded HTTP server)  |
-| `schemaui` / `schemaui tui`   | Interactive terminal editor (default)              |
-| `schemaui web-snapshot`       | Precompute Web session snapshots JSON/TS (no UI)   |
-| `schemaui tui-snapshot`       | Precompute TUI FormSchema/layout artifacts (no UI) |
-| `schemaui completion <shell>` | Shell completions (`completion` feature)           |
+| Command                       | Purpose                                                    |
+| ----------------------------- | ---------------------------------------------------------- |
+| `schemaui web`                | Interactive browser editor (embedded HTTP server)          |
+| `schemaui` / `schemaui tui`   | Interactive terminal editor (default)                      |
+| `schemaui web-snapshot`       | Precompute Web session snapshots JSON/TS (no UI)           |
+| `schemaui tui-snapshot`       | Precompute TUI FormSchema/layout artifacts (no UI)         |
+| `schemaui completion <shell>` | Shell completions (`completion` feature)                   |
+| `schemaui record-dir`         | Print the workspace's record directory without creating it |
+
+Save a submitted form with `-o record:deploy`, then reuse it with
+`--schema record:deploy --config record:deploy`. `schemaui record-dir` prints
+the workspace directory, and `SCHEMAUI_HOME` sets the record home.
+[Workspace records](docs/en/cli_usage.md#workspace-records).
 
 ```bash
 # Web UI (see also Web UI Mode above)
@@ -877,12 +882,10 @@ schemaui \
   `schema_from_data_value` (or embedded `$schema` / `#:schema` / YAML modeline).
 - **Diagnostics** – `DiagnosticCollector` gathers format issues, feature-flag
   mismatches, stdin conflicts, and existing output files **before** the UI runs.
-- **Outputs** – `-o/--output` takes one or more space-separated destinations in
-  a single occurrence and may mix file paths with `-` for stdout (because the
-  flag is greedy, place it after all other flags and do not repeat it). With no
-  destination, the tool writes to stdout; use `--temp-file <PATH>` for an
-  explicit fallback file. Extensions pick the format; conflicting extensions are
-  rejected.
+- **Outputs** – Repeat `-o` or list several destinations after one occurrence.
+  File destinations choose the serialization format and `-` includes stdout.
+  Without destinations the CLI writes to stdout. Use `--temp-file <PATH>` for a
+  fallback file.
 - **Common flags** – `--no-pretty` (compact), `--force` / `--yes` (overwrite),
   `--title` / `--description` (forwarded to the UI).
 - **Web-only flags** – `--host` / `-l` (default `127.0.0.1`), `--port` / `-p`

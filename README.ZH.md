@@ -177,9 +177,8 @@ schemaui web -s ./schema.json -c ./config.yaml -p 8787 -o ./out.json
 | `--port` / `-p` | `0`         | 绑定端口（`0` = 随机空闲端口）         |
 
 浏览器内流程：改字段 → **Save** 保持会话 → **Save & Exit**（或
-Exit）关闭临时服务，并把结果写到配置的 `-o` 目标。注意 `-o` 是贪婪解析：其它
-flag 必须放在 `-o` 之前，多个目的地在同一个 `-o` 后空格分隔
-（`-o ./out.json -`)，不要重复写 `-o`。
+Exit）关闭临时服务，并把结果写到配置的 `-o` 目标。用 `-o ./out.json -o -`
+可以同时写文件并打印答案。
 
 完整 CLI 说明见 [`docs/zh/cli_usage.zh.md`](./docs/zh/cli_usage.zh.md)。
 
@@ -768,6 +767,13 @@ winget install --id YuniqueUnic.schemaui-cli --exact --source winget
 | `schemaui web-snapshot`       | 预计算 Web session 快照 JSON/TS（不启动 UI） |
 | `schemaui tui-snapshot`       | 预计算 TUI FormSchema/布局产物（不启动 UI）  |
 | `schemaui completion <shell>` | Shell 补全（需 `completion` feature）        |
+| `schemaui record-dir`         | 打印工作区记录目录，不创建目录               |
+
+用 `-o record:deploy` 保存本次提交的表单，用
+`--schema record:deploy --config record:deploy`
+取回问题并预填上次的答案。`schemaui record-dir`
+打印当前工作区的记录目录，`SCHEMAUI_HOME`
+可指定总目录。[工作区记录](docs/zh/cli_usage.zh.md#工作区记录)。
 
 ```bash
 # Web UI（详见上方 Web UI 模式）
@@ -814,10 +820,10 @@ schemaui \
   `$schema` / `#:schema` / YAML modeline）推断 schema。
 - **诊断** – `DiagnosticCollector` 在 UI 启动前汇总格式问题、feature
   不匹配、stdin 冲突、已存在输出文件等。
-- **输出** – `-o/--output` 在单次出现中接受一个或多个空格分隔的目标，可混合
-  文件路径与 `-`（stdout)。由于该 flag 是贪婪解析，请把它放在所有其它 flag
-  之后，且不要重复书写。未指定目标时写 stdout；需要明确回退文件时用
-  `--temp-file <PATH>`。扩展名决定格式，冲突会被拒绝。
+- **输出** – 可以重复传
+  `-o`，也可以一次列出多个目标。文件扩展名决定输出格式，`-`
+  表示标准输出。省略所有目标时默认写标准输出；可用 `--temp-file <PATH>`
+  指定备用文件。
 - **通用标志** – `--no-pretty`（紧凑）、`--force` / `--yes`（覆盖）、`--title` /
   `--description`（传给 UI）。
 - **Web 专属** – `--host` / `-l`（默认 `127.0.0.1`）、`--port` / `-p`（默认 `0`

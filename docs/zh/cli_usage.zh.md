@@ -107,8 +107,8 @@ schemaui completion powershell > ~/.config/powershell/completions/_schemaui.ps1
 
 ## 4. 输出与持久化
 
-- `-o, --output <DEST>` 在单次出现中接受一个或多个空格分隔的目标；`-` 表示写到
-  stdout。该 flag 为贪婪解析：请放在所有其它 flag 之后，且不要重复书写。
+- 可以重复传 `-o`，也可以一次传入多个目标。`-`
+  表示标准输出；文件名以短横线开头时，加上 `./` 前缀。
 - 输出扩展名（`.json`、`.yaml`、`.toml`）决定 `DocumentFormat`。
 - 当未指定任何目标时，CLI 默认写到 stdout；如果你明确想走回退文件，再显式传
   `--temp-file <PATH>`。
@@ -117,6 +117,13 @@ schemaui completion powershell > ~/.config/powershell/completions/_schemaui.ps1
 
 这些行为都由 `io::output::OutputOptions`
 驱动，因此嵌入方可以复用完全相同的输出逻辑。
+
+### 工作区记录
+
+用 `schemaui record-dir` 查看当前工作区的记录目录，用 `SCHEMAUI_HOME`
+指定总目录。`--schema`、`--config` 和 `-o` 都接受 `record:<主题>` 和
+`record:<工作区>/<主题>`。端点表、格式选择及 stderr
+路径协议见[工作区记录](../en/cli_usage.md#workspace-records)。
 
 ## 5. 参数参考
 
