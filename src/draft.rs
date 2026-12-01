@@ -97,13 +97,18 @@ impl DraftStore {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let (staging, mut file) = loop {
+        let (staging, write) = loop {
             let id = NEXT_WRITE.fetch_add(1, Ordering::Relaxed);
             let staging = self
                 .path
                 .with_extension(format!("{}.{id}.part", std::process::id()));
             match options.open(&staging) {
-                Ok(file) => break (staging, file),
+                Ok(mut file) => {
+                    let write = file
+                        .write_all(&serialized)
+                        .with_context(|| format!("failed to write draft {}", staging.display()));
+                    break (staging, write);
+                }
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(err) => {
                     return Err(err)
@@ -111,10 +116,6 @@ impl DraftStore {
                 }
             }
         };
-        let write = file
-            .write_all(&serialized)
-            .with_context(|| format!("failed to write draft {}", staging.display()));
-        drop(file);
         let stored = write.and_then(|()| {
             fs::rename(&staging, &self.path)
                 .with_context(|| format!("failed to store draft {}", self.path.display()))
