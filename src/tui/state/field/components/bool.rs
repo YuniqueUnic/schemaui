@@ -1,3 +1,4 @@
+use crate::tui::app::commands::FieldCommand;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -61,23 +62,14 @@ impl FieldComponent for BoolComponent {
         }
     }
 
-    fn handle_key(&mut self, schema: &FieldSchema, key: &crossterm::event::KeyEvent) -> bool {
-        if matches!(schema.kind, crate::tui::model::FieldKind::Nullable(_))
-            && matches!(
-                key.code,
-                crossterm::event::KeyCode::Backspace | crossterm::event::KeyCode::Delete
-            )
-        {
-            return self.value.take().is_some();
-        }
-        match key.code {
-            crossterm::event::KeyCode::Char(' ') if self.palette.bools.toggle_with_space => {
-                self.value = Some(!self.value.unwrap_or(false));
-                true
-            }
-            crossterm::event::KeyCode::Left | crossterm::event::KeyCode::Right
-                if self.palette.bools.toggle_with_arrows =>
+    fn edit(&mut self, schema: &FieldSchema, edit: FieldCommand) -> bool {
+        match edit {
+            FieldCommand::Clear
+                if matches!(schema.kind, crate::tui::model::FieldKind::Nullable(_)) =>
             {
+                self.value.take().is_some()
+            }
+            FieldCommand::ToggleCheckbox => {
                 self.value = Some(!self.value.unwrap_or(false));
                 true
             }

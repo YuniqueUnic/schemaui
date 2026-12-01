@@ -1,0 +1,32 @@
+[
+  {
+    "id": "field.array-buffer.delete.backward",
+    "description": "Delete previous array buffer character",
+    "descriptionZh": "删除前一个数组缓冲字符",
+    "contexts": [
+      "arrayBuffer"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "backspace"
+    },
+    "combos": [
+      "Backspace"
+    ]
+  },
+  {
+    "id": "field.array-buffer.clear",
+    "description": "Clear array buffer",
+    "descriptionZh": "清空数组缓冲",
+    "contexts": [
+      "arrayBuffer"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "clear"
+    },
+    "combos": [
+      "Delete"
+    ]
+  }
+]

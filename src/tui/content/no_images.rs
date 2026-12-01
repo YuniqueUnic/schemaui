@@ -2,7 +2,7 @@ use ratatui::{Frame, layout::Rect};
 
 use crate::{
     tui::app::{
-        input::KeyAction,
+        commands::Command,
         options::{ImageCellSize, ImageProtocol},
     },
     ui_ast::RichContent,
@@ -27,7 +27,7 @@ impl ContentRenderer {
 pub(crate) enum ImagePreview {}
 
 impl ImagePreview {
-    pub fn navigate(&mut self, _: KeyAction) {
+    pub fn navigate(&mut self, _: Command) {
         match *self {}
     }
     pub fn hide(&mut self) {

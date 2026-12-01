@@ -1,6 +1,6 @@
 use std::fs;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use schemaui::precompile::tui as pre_tui;
 use schemaui::{FrontendOptions, UiOptions};
 
@@ -22,6 +22,12 @@ pub fn run_cli(args: &CommonArgs) -> Result<()> {
         );
     }
     let mut options = UiOptions::default();
+    if let Some(path) = args.keymap.as_ref() {
+        let raw =
+            fs::read_to_string(path).with_context(|| format!("read keymap {}", path.display()))?;
+        options = options.with_keymap_json(&raw)?;
+        options.validate_commands()?;
+    }
     if let Some(protocol) = args.image_protocol {
         options = options.with_image_protocol(protocol);
     }

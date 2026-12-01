@@ -1,0 +1,34 @@
+[
+  {
+    "id": "field.boolean.toggle",
+    "description": "Toggle boolean value",
+    "descriptionZh": "切换布尔值",
+    "contexts": [
+      "boolean"
+    ],
+    "action": {
+      "kind": "toggleCheckbox"
+    },
+    "combos": [
+      "Space",
+      "Left",
+      "Right"
+    ]
+  },
+  {
+    "id": "field.boolean.clear",
+    "description": "Clear a nullable checkbox",
+    "descriptionZh": "清空可空布尔值",
+    "contexts": [
+      "boolean"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "clear"
+    },
+    "combos": [
+      "Backspace",
+      "Delete"
+    ]
+  }
+]

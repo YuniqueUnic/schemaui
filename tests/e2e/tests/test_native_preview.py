@@ -2,100 +2,15 @@
 
 import base64
 import contextlib
-import errno
 import json
 import os
 from pathlib import Path
 import re
-import select
-import struct
 import tempfile
-import time
 import unittest
 import zlib
 
-
-@contextlib.contextmanager
-def terminal(binary, work):
-    import fcntl
-    import pty
-    import signal
-    import termios
-
-    def resize(fd, rows, columns):
-        dimensions = struct.pack("HHHH", rows, columns, columns * 8, rows * 16)
-        fcntl.ioctl(fd, termios.TIOCSWINSZ, dimensions)
-
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.chdir(work)
-        os.environ["TERM"] = "xterm-kitty"
-        resize(0, 34, 100)
-        os.execv(
-            binary,
-            [
-                str(binary),
-                "tui",
-                "--schema",
-                "schema.json",
-                "--config",
-                "config.json",
-                "--image-protocol",
-                "kitty",
-                "--image-cell-size",
-                "8x16",
-                "--draft",
-                "draft.json",
-                "--output",
-                "saved.json",
-            ],
-        )
-    stream = bytearray()
-
-    def receive(predicate):
-        deadline = time.monotonic() + 10
-        while not predicate(stream):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
-                raise AssertionError("Timed out waiting for terminal output")
-            data = os.read(fd, 131072)
-            if not data:
-                raise AssertionError("TUI exited before the expected frame")
-            stream.extend(data)
-        data = bytes(stream)
-        stream.clear()
-        return data
-
-    try:
-        yield (
-            lambda keys: os.write(fd, keys),
-            receive,
-            lambda rows, cols: resize(fd, rows, cols),
-        )
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            finished, status = os.waitpid(pid, os.WNOHANG)
-            if finished:
-                pid = 0
-                if os.waitstatus_to_exitcode(status) != 0:
-                    raise AssertionError(f"TUI exited with status {status}")
-                break
-            if select.select([fd], [], [], 0.02)[0]:
-                try:
-                    os.read(fd, 131072)
-                except OSError as error:
-                    if error.errno != errno.EIO:  # Linux signals terminal EOF with EIO.
-                        raise
-        if pid:
-            raise AssertionError("TUI did not exit after saving")
-    finally:
-        # Release the master first. macOS can hold the exiting child in tty
-        # teardown as long as the parent retains unread terminal output.
-        os.close(fd)
-        if pid:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGTERM)
-            os.waitpid(pid, 0)
+from terminal_session import terminal
 
 
 def frames(stream):
@@ -142,7 +57,10 @@ def preview_session(content, asset=None):
             (work / asset.name).write_bytes(asset.read_bytes())
         (work / "schema.json").write_text(json.dumps(schema))
         (work / "config.json").write_text('{"notes":"original"}')
-        with terminal(binary, work) as (press, receive, resize):
+        args = ["tui", "--schema", "schema.json", "--config", "config.json",
+                "--image-protocol", "kitty", "--image-cell-size", "8x16",
+                "--draft", "draft.json", "--output", "saved.json"]
+        with terminal(binary, work, args) as (press, receive, resize):
             yield press, receive, resize
         assert json.loads((work / "saved.json").read_bytes()) == {"notes": "original"}
 

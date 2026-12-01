@@ -460,7 +460,7 @@ For library integrations, the main entry points are:
                                                                                 │
                                                                      ┌──────────▼──────────┐
                                                                      │ tui::app::runtime   │
-                                                                     │ (InputRouter,       │
+                                                                     │ (commands,          │
                                                                      │ overlays, status)   │
                                                                      └──────────┬──────────┘
                                                                                 │ draw
@@ -644,11 +644,9 @@ SchemaPipeline → UiAst → form_schema_from_ui_ast → FormState
 
 ## TUI Building Blocks & Shortcuts
 
-- **Single source for shortcuts** – `keymap/default.keymap.json` lists every
-  shortcut (context, combos, action). The `app::keymap::keymap_source!()` macro
-  pulls this file into the binary, `InputRouter` uses it to classify
-  `KeyEvent`s, and the runtime footer renders help text from the same
-  data—keeping docs and behavior DRY.
+- **Keyboard shortcuts** – The context files in `keymap/` define each shortcut,
+  its command and its help text. The root form and nested editors use the same
+  compiled bindings.
 - **Root tabs & sections** – focus cycles with `Ctrl+J / Ctrl+L` (roots) and
   `Ctrl+Tab / Ctrl+Shift+Tab` (sections). Ordinary `Tab`/`Shift+Tab` walk
   individual fields.
@@ -691,44 +689,52 @@ SchemaPipeline → UiAst → form_schema_from_ui_ast → FormState
 
 | Shortcut            | Action                      | Kind      |
 | ------------------- | --------------------------- | --------- |
-| `Ctrl+E`            | Open composite editor       | `command` |
 | `Ctrl+N`            | Add entry                   | `command` |
 | `Ctrl+D`            | Remove entry                | `command` |
 | `Ctrl+Left`         | Select previous entry       | `command` |
 | `Ctrl+Right`        | Select next entry           | `command` |
 | `Ctrl+Up`           | Move entry up               | `command` |
 | `Ctrl+Down`         | Move entry down             | `command` |
+| `Ctrl+E`            | Open composite editor       | `command` |
 | `Ctrl+?` / `Ctrl+H` | Show help and error summary | `command` |
 | `Ctrl+P`            | View field / option content | `command` |
 
 #### Overlay context
 
-| Shortcut            | Action                                              | Kind      |
-| ------------------- | --------------------------------------------------- | --------- |
-| `Tab` / `Down`      | Next field                                          | `command` |
-| `BackTab` / `Up`    | Previous field                                      | `command` |
-| `Ctrl+N`            | Add entry                                           | `command` |
-| `Ctrl+D`            | Remove entry                                        | `command` |
-| `Ctrl+Left`         | Select previous entry                               | `command` |
-| `Ctrl+Right`        | Select next entry                                   | `command` |
-| `Ctrl+Up`           | Move entry up                                       | `command` |
-| `Ctrl+Down`         | Move entry down                                     | `command` |
-| `Ctrl+S`            | Save & validate (overlays stay open)                | `command` |
-| `Ctrl+C`            | Exit without saving                                 | `command` |
-| `Esc`               | Cancel / clear status (overlays: pop current level) | `command` |
-| `Ctrl+?` / `Ctrl+H` | Show help and error summary                         | `command` |
-| `Ctrl+P`            | View field / option content                         | `command` |
+| Shortcut            | Action                               | Kind      |
+| ------------------- | ------------------------------------ | --------- |
+| `Ctrl+N`            | Add entry                            | `command` |
+| `Ctrl+D`            | Remove entry                         | `command` |
+| `Ctrl+Left`         | Select previous entry                | `command` |
+| `Ctrl+Right`        | Select next entry                    | `command` |
+| `Ctrl+Up`           | Move entry up                        | `command` |
+| `Ctrl+Down`         | Move entry down                      | `command` |
+| `Tab` / `Down`      | Next field                           | `command` |
+| `BackTab` / `Up`    | Previous field                       | `command` |
+| `Ctrl+S`            | Save & validate (overlays stay open) | `command` |
+| `Ctrl+C`            | Exit without saving                  | `command` |
+| `Ctrl+?` / `Ctrl+H` | Show help and error summary          | `command` |
+| `Ctrl+P`            | View field / option content          | `command` |
+| `Esc`               | Close the current editor             | `command` |
+
+#### Overlay entry tabs
+
+| Shortcut | Action                    | Kind      |
+| -------- | ------------------------- | --------- |
+| `Enter`  | Focus the selected entry  | `command` |
+| `Left`   | Select the previous entry | `command` |
+| `Right`  | Select the next entry     | `command` |
 
 #### Popup context
 
 | Shortcut | Action                       | Kind      |
 | -------- | ---------------------------- | --------- |
+| `Ctrl+P` | View field / option content  | `command` |
 | `Esc`    | Close popup                  | `command` |
 | `Up`     | Select previous popup option | `command` |
 | `Down`   | Select next popup option     | `command` |
 | `Space`  | Toggle popup option          | `command` |
 | `Enter`  | Apply popup selection        | `command` |
-| `Ctrl+P` | View field / option content  | `command` |
 
 #### Help context
 
@@ -769,27 +775,29 @@ SchemaPipeline → UiAst → form_schema_from_ui_ast → FormState
 
 #### Text field context
 
-| Shortcut    | Action                    | Kind         |
-| ----------- | ------------------------- | ------------ |
-| `Left`      | Move cursor left          | `local edit` |
-| `Right`     | Move cursor right         | `local edit` |
-| `Home`      | Jump to line start        | `local edit` |
-| `End`       | Jump to line end          | `local edit` |
-| `Backspace` | Delete previous character | `local edit` |
-| `Delete`    | Delete next character     | `local edit` |
-| `Ctrl+W`    | Delete previous word      | `local edit` |
-| `Ctrl+Z`    | Undo text edit            | `local edit` |
-| `Ctrl+Y`    | Redo text edit            | `local edit` |
+| Shortcut    | Action                          | Kind         |
+| ----------- | ------------------------------- | ------------ |
+| `Left`      | Move cursor left                | `local edit` |
+| `Right`     | Move cursor right               | `local edit` |
+| `Home`      | Jump to line start              | `local edit` |
+| `End`       | Jump to line end                | `local edit` |
+| `Backspace` | Delete previous character       | `local edit` |
+| `Delete`    | Delete next character           | `local edit` |
+| `Ctrl+W`    | Delete previous word            | `local edit` |
+| `Ctrl+Z`    | Undo text edit                  | `local edit` |
+| `Ctrl+Y`    | Redo text edit                  | `local edit` |
+| `Ctrl+Home` | Jump to the start of the buffer | `local edit` |
+| `Ctrl+End`  | Jump to the end of the buffer   | `local edit` |
 
 #### Multiline field context
 
-| Shortcut    | Action                     | Kind         |
-| ----------- | -------------------------- | ------------ |
-| `Enter`     | Insert newline             | `local edit` |
-| `Up`        | Move to previous text line | `local edit` |
-| `Down`      | Move to next text line     | `local edit` |
-| `Ctrl+Home` | Jump to text start         | `local edit` |
-| `Ctrl+End`  | Jump to text end           | `local edit` |
+| Shortcut                | Action                     | Kind         |
+| ----------------------- | -------------------------- | ------------ |
+| `Enter` / `Shift+Enter` | Insert newline             | `local edit` |
+| `Up` / `Shift+Up`       | Move to previous text line | `local edit` |
+| `Down` / `Shift+Down`   | Move to next text line     | `local edit` |
+| `Ctrl+Home`             | Jump to text start         | `local edit` |
+| `Ctrl+End`              | Jump to text end           | `local edit` |
 
 #### Numeric field context
 
@@ -806,26 +814,30 @@ SchemaPipeline → UiAst → form_schema_from_ui_ast → FormState
 
 #### Range field context
 
-| Shortcut                     | Action                        | Kind         |
-| ---------------------------- | ----------------------------- | ------------ |
-| `Up` / `Down`                | Choose lower / upper endpoint | `local edit` |
-| `Left` / `Right`             | Step the active endpoint      | `local edit` |
-| `Shift+Left` / `Shift+Right` | Fast-step the active endpoint | `local edit` |
+| Shortcut              | Action                                        | Kind         |
+| --------------------- | --------------------------------------------- | ------------ |
+| `Up` / `Shift+Up`     | Focus the lower endpoint                      | `local edit` |
+| `Down` / `Shift+Down` | Focus the upper endpoint                      | `local edit` |
+| `Left`                | Decrease the focused endpoint                 | `local edit` |
+| `Right`               | Increase the focused endpoint                 | `local edit` |
+| `Shift+Left`          | Decrease the focused endpoint by a large step | `local edit` |
+| `Shift+Right`         | Increase the focused endpoint by a large step | `local edit` |
 
 #### Boolean field context
 
 | Shortcut                   | Action                       | Kind         |
 | -------------------------- | ---------------------------- | ------------ |
 | `Space` / `Left` / `Right` | Toggle boolean value         | `local edit` |
+| `Backspace` / `Delete`     | Clear a nullable checkbox    | `local edit` |
 | `Enter`                    | Open popup / apply selection | `command`    |
 
 #### Enum field context
 
 | Shortcut         | Action                       | Kind         |
 | ---------------- | ---------------------------- | ------------ |
+| `Enter`          | Open popup / apply selection | `command`    |
 | `Up` / `Left`    | Previous enum option         | `local edit` |
 | `Down` / `Right` | Next enum option             | `local edit` |
-| `Enter`          | Open popup / apply selection | `command`    |
 
 #### Multi-select field context
 
@@ -852,52 +864,63 @@ SchemaPipeline → UiAst → form_schema_from_ui_ast → FormState
 
 ### Keymap system
 
-Put every shortcut into `keymap/default.keymap.json`, so runtime logic, help
-overlays, and generated README shortcut references all consume a single source
-of truth.
+Run `schemaui tui --schema form.json --keymap keys.json` to load a flat array of
+bindings. A binding has an ID, a help description, one or more contexts and key
+combinations, and an action. This example assigns a checkbox toggle to Ctrl+G.
 
-- **Format** – each JSON object declares an `id`, human-readable `description`,
-  bilingual `descriptionZh`, `contexts` (any of `"default"`, `"collection"`,
-  `"overlay"`, `"popup"`, `"help"`, `"text"`, `"numeric"`, `"boolean"`,
-  `"enum"`, `"multiSelect"`, `"composite"`, `"arrayBuffer"`), an `action`
-  discriminated union, and a list of textual `combos`. For example:
-
-  ```json
+```json
+[
   {
-    "id": "list.move.up",
-    "description": "Move entry up",
-    "descriptionZh": "条目上移",
-    "contexts": ["collection", "overlay"],
-    "action": { "kind": "ListMove", "delta": -1 },
-    "combos": ["Ctrl+Up"]
+    "id": "review.toggle",
+    "description": "Toggle the review flag",
+    "contexts": ["boolean"],
+    "combos": ["Ctrl+G"],
+    "action": { "kind": "toggleCheckbox" }
   }
-  ```
+]
+```
 
-- **Macro + parser** – `app::keymap::keymap_source!()` `include_str!`s the JSON,
-  `once_cell::sync::Lazy` parses it once at startup, and each combo is compiled
-  into a `KeyPattern` (key code, required modifiers, pretty display string).
-- **Integration** – `InputRouter::classify` delegates to `keymap::classify_key`,
-  which returns the `KeyAction` embedded in the JSON. `keymap::help_text`
-  filters bindings by `KeymapContext`, concatenating snippets used by
-  `StatusLine` and overlay instructions.
-- **Generated docs** – `src/build.rs` parses `keymap/default.keymap.json` and
-  refreshes the shortcut blocks in `README.md` and `README.ZH.md` using explicit
-  HTML markers, so normal Cargo builds keep the bilingual reference in sync with
-  runtime behavior.
-- **Extending** – to add a shortcut, edit the JSON, choose the contexts that
-  should expose the help text, and wire the resulting `KeyAction` inside
-  `KeyBindingMap` if a new semantic command is introduced.
+A custom file replaces the editor and modal bindings. Include the save, quit and
+help bindings you want to keep. For a complete starting point, Rust applications
+can read `UiOptions::builtin_keymap_json()` and pass the edited array to
+`with_keymap_json`. The shipped bindings live under `keymap/`, grouped by the
+context that owns them. Existing flat files are accepted. Field edits that a
+partial file omits keep their defaults. Rebinding a field edit removes its
+previous shortcut.
+
+The focused field gets first choice of a key. For example, Down selects the next
+option in a multi-option enum, while Tab moves to the next field. Nested editor
+entry tabs, popups, help and the content viewer each have their own bindings.
+The footer and help screen show the enabled shortcuts in their active contexts.
+Plain characters and bracketed paste still enter text.
+
+Rust hosts can register a synchronous handler with
+`UiOptions::with_host_command` and bind it using
+`{"kind":"host","name":"host:toggleArchived"}`. The handler receives the focused
+JSON Pointer within the active editor document and its optional JSON value. An
+absent value or an incomplete edit produces `None`. An explicit JSON null
+produces `Some(Value::Null)`. Return `CommandOutcome::Unchanged`,
+`Replace(value)` or `Reject(message)`. A replacement must fit the field and
+satisfy its validation rules. Rejections preserve the current edit buffer. The
+handler can change only that field. The CLI provides built-in commands. Host
+registration is available to Rust embedding programs.
+
+Each host name starts with `host:`, followed by an ASCII letter and then
+letters, digits, periods, underscores or hyphens. Duplicate registrations,
+invalid names and unresolved command references report errors before terminal
+setup. Run `cargo run --example host_command` to try the complete embedding
+example. [Rust example](examples/host_command.rs)
 
 ## Runtime Layers
 
-| Layer               | Module(s)                                                     | Responsibilities                                                                |
-| ------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Ingestion           | `io::input`, `schema::loader`, `schema::resolver`             | Parse JSON/TOML/YAML, resolve `$ref`, and normalize metadata.                   |
-| Layout typing       | `ui_ast::build_ui_ast`, `tui::model::form_schema_from_ui_ast` | Produce `FormSchema` (roots/sections/fields) from the canonical UI AST.         |
-| Form state          | `tui::state::{form_state, section, field}`                    | Track focus, pointers, dirty flags, coercions, and errors.                      |
-| Commands & reducers | `tui::state::{actions, reducers}`, `tui::app::validation`     | Define `FormCommand`, mutate state, and route validation results.               |
-| Runtime controller  | `tui::app::{runtime, overlay, popup, status, keymap}`         | Event loop, InputRouter dispatch, overlay lifecycle, help text, status updates. |
-| Presentation        | `tui::view` and `tui::view::components::*`                    | Render tabs, field lists, popups, overlays, and footer via `ratatui`.           |
+| Layer               | Module(s)                                                     | Responsibilities                                                                       |
+| ------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Ingestion           | `io::input`, `schema::loader`, `schema::resolver`             | Parse JSON/TOML/YAML, resolve `$ref`, and normalize metadata.                          |
+| Layout typing       | `ui_ast::build_ui_ast`, `tui::model::form_schema_from_ui_ast` | Produce `FormSchema` (roots/sections/fields) from the canonical UI AST.                |
+| Form state          | `tui::state::{form_state, section, field}`                    | Track focus, pointers, dirty flags, coercions, and errors.                             |
+| Commands & reducers | `tui::state::{actions, reducers}`, `tui::app::validation`     | Define `FormCommand`, mutate state, and route validation results.                      |
+| Runtime controller  | `tui::app::{runtime, overlay, popup, status, keymap}`         | Event loop, contextual command dispatch, overlay lifecycle, help text, status updates. |
+| Presentation        | `tui::view` and `tui::view::components::*`                    | Render tabs, field lists, popups, overlays, and footer via `ratatui`.                  |
 
 Each module is kept under ~600 LOC (hard cap 800) to honor the KISS principle
 and make refactors manageable.
@@ -1051,7 +1074,7 @@ Deep dive: [`docs/en/cli_usage.md`](./docs/en/cli_usage.md) · Chinese:
 | `schemars`                                    | Draft-07 schema representation used by the `schema` module.    |
 | `jsonschema`                                  | Runtime validation for forms and overlays.                     |
 | `ratatui`                                     | Rendering widgets, layouts, overlays, and footer.              |
-| `crossterm`                                   | Terminal events consumed by `InputRouter`.                     |
+| `crossterm`                                   | Terminal events matched against the active keymap.             |
 | `indexmap`                                    | Order-preserving maps for schema traversal.                    |
 | `once_cell`                                   | Lazy parsing of the keymap JSON.                               |
 | `clap`, `clap_complete`, `anyhow` (CLI)       | Argument parsing, shell completion, and ergonomic diagnostics. |

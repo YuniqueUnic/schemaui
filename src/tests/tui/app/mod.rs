@@ -1,3 +1,4 @@
+mod command_journeys;
 mod content_journeys;
 mod help_overlay_tests;
 mod input_tests;

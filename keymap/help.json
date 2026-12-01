@@ -1,0 +1,168 @@
+[
+  {
+    "id": "help.close",
+    "description": "Close help",
+    "descriptionZh": "关闭帮助",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpClose"
+    },
+    "combos": [
+      "Esc",
+      "Ctrl+H",
+      "Ctrl+?"
+    ]
+  },
+  {
+    "id": "help.page.next",
+    "description": "Next error page",
+    "descriptionZh": "下一页错误",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpPageStep",
+      "delta": 1
+    },
+    "combos": [
+      "Tab"
+    ]
+  },
+  {
+    "id": "help.page.prev",
+    "description": "Previous error page",
+    "descriptionZh": "上一页错误",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpPageStep",
+      "delta": -1
+    },
+    "combos": [
+      "BackTab"
+    ]
+  },
+  {
+    "id": "help.shortcuts.scroll.up",
+    "description": "Scroll shortcuts up",
+    "descriptionZh": "快捷键向上滚动",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpShortcutScroll",
+      "delta": -1
+    },
+    "combos": [
+      "Up",
+      "k"
+    ]
+  },
+  {
+    "id": "help.shortcuts.scroll.down",
+    "description": "Scroll shortcuts down",
+    "descriptionZh": "快捷键向下滚动",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpShortcutScroll",
+      "delta": 1
+    },
+    "combos": [
+      "Down",
+      "j"
+    ]
+  },
+  {
+    "id": "help.shortcuts.page.up",
+    "description": "Page shortcuts up",
+    "descriptionZh": "快捷键上翻页",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpShortcutPage",
+      "delta": -1
+    },
+    "combos": [
+      "PageUp"
+    ]
+  },
+  {
+    "id": "help.shortcuts.page.down",
+    "description": "Page shortcuts down",
+    "descriptionZh": "快捷键下翻页",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpShortcutPage",
+      "delta": 1
+    },
+    "combos": [
+      "PageDown"
+    ]
+  },
+  {
+    "id": "help.shortcuts.home",
+    "description": "Jump shortcuts to top",
+    "descriptionZh": "快捷键跳到顶部",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpShortcutHome"
+    },
+    "combos": [
+      "Home"
+    ]
+  },
+  {
+    "id": "help.shortcuts.end",
+    "description": "Jump shortcuts to bottom",
+    "descriptionZh": "快捷键跳到底部",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpShortcutEnd"
+    },
+    "combos": [
+      "End"
+    ]
+  },
+  {
+    "id": "help.errors.scroll.left",
+    "description": "Scroll error text left",
+    "descriptionZh": "错误文本左滚",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpErrorScroll",
+      "delta": -1
+    },
+    "combos": [
+      "h"
+    ]
+  },
+  {
+    "id": "help.errors.scroll.right",
+    "description": "Scroll error text right",
+    "descriptionZh": "错误文本右滚",
+    "contexts": [
+      "help"
+    ],
+    "action": {
+      "kind": "helpErrorScroll",
+      "delta": 1
+    },
+    "combos": [
+      "l"
+    ]
+  }
+]

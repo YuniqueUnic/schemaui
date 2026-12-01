@@ -7,28 +7,30 @@ impl App {
         };
         let popup = &mut app_popup.state;
         match self
-            .input_router
-            .classify_for_contexts(&key, &[KeymapContext::Popup])
+            .keymap_store
+            .command(&key, &[KeymapContext::Popup])
+            .cloned()
+            .unwrap_or(crate::tui::app::commands::Command::None)
         {
-            crate::tui::app::input::KeyAction::ShowHelp => self.toggle_help_overlay(),
-            crate::tui::app::input::KeyAction::ViewContent => self.open_content_viewer(),
-            crate::tui::app::input::KeyAction::PopupClose => {
+            crate::tui::app::commands::Command::ShowHelp => self.toggle_help_overlay(),
+            crate::tui::app::commands::Command::ViewContent => self.open_content_viewer(),
+            crate::tui::app::commands::Command::PopupClose => {
                 self.modal = Modal::None;
                 self.status.ready();
             }
-            crate::tui::app::input::KeyAction::PopupSelect(delta) => {
+            crate::tui::app::commands::Command::PopupSelect { delta } => {
                 if delta < 0 {
                     popup.select_previous();
                 } else {
                     popup.select_next();
                 }
             }
-            crate::tui::app::input::KeyAction::PopupToggle => {
+            crate::tui::app::commands::Command::PopupToggle => {
                 if popup.is_multi() {
                     popup.toggle_current();
                 }
             }
-            crate::tui::app::input::KeyAction::PopupApply => {
+            crate::tui::app::commands::Command::PopupApply => {
                 let (pointer, selection, multi_flags) = {
                     let pointer = popup.pointer().to_string();
                     let selection = popup.selection();

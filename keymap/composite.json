@@ -1,0 +1,32 @@
+[
+  {
+    "id": "field.composite.prev",
+    "description": "Previous composite variant",
+    "descriptionZh": "上一个复合变体",
+    "contexts": [
+      "composite"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "previous"
+    },
+    "combos": [
+      "Left"
+    ]
+  },
+  {
+    "id": "field.composite.next",
+    "description": "Next composite variant",
+    "descriptionZh": "下一个复合变体",
+    "contexts": [
+      "composite"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "next"
+    },
+    "combos": [
+      "Right"
+    ]
+  }
+]

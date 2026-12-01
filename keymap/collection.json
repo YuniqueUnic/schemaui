@@ -1,0 +1,96 @@
+[
+  {
+    "id": "list.add",
+    "description": "Add entry",
+    "descriptionZh": "添加条目",
+    "contexts": [
+      "collection",
+      "overlay"
+    ],
+    "action": {
+      "kind": "listAddEntry"
+    },
+    "combos": [
+      "Ctrl+N"
+    ]
+  },
+  {
+    "id": "list.remove",
+    "description": "Remove entry",
+    "descriptionZh": "删除条目",
+    "contexts": [
+      "collection",
+      "overlay"
+    ],
+    "action": {
+      "kind": "listRemoveEntry"
+    },
+    "combos": [
+      "Ctrl+D"
+    ]
+  },
+  {
+    "id": "list.select.prev",
+    "description": "Select previous entry",
+    "descriptionZh": "选择上一个条目",
+    "contexts": [
+      "collection",
+      "overlay"
+    ],
+    "action": {
+      "kind": "listSelect",
+      "delta": -1
+    },
+    "combos": [
+      "Ctrl+Left"
+    ]
+  },
+  {
+    "id": "list.select.next",
+    "description": "Select next entry",
+    "descriptionZh": "选择下一个条目",
+    "contexts": [
+      "collection",
+      "overlay"
+    ],
+    "action": {
+      "kind": "listSelect",
+      "delta": 1
+    },
+    "combos": [
+      "Ctrl+Right"
+    ]
+  },
+  {
+    "id": "list.move.up",
+    "description": "Move entry up",
+    "descriptionZh": "条目上移",
+    "contexts": [
+      "collection",
+      "overlay"
+    ],
+    "action": {
+      "kind": "listMove",
+      "delta": -1
+    },
+    "combos": [
+      "Ctrl+Up"
+    ]
+  },
+  {
+    "id": "list.move.down",
+    "description": "Move entry down",
+    "descriptionZh": "条目下移",
+    "contexts": [
+      "collection",
+      "overlay"
+    ],
+    "action": {
+      "kind": "listMove",
+      "delta": 1
+    },
+    "combos": [
+      "Ctrl+Down"
+    ]
+  }
+]

@@ -13,31 +13,29 @@ fn router() -> InputRouter {
 }
 
 #[test]
-fn ctrl_jl_cycle_root_sections() {
+fn public_input_router_keeps_root_section_and_field_navigation() {
     let router = router();
-    let prev = router.classify(&key(KeyCode::Char('j'), KeyModifiers::CONTROL));
-    let next = router.classify(&key(KeyCode::Char('l'), KeyModifiers::CONTROL));
-    assert!(matches!(prev, KeyAction::RootStep(-1)));
-    assert!(matches!(next, KeyAction::RootStep(1)));
-}
-
-#[test]
-fn ctrl_tab_maps_to_section_steps() {
-    let router = router();
-    let next = router.classify(&key(KeyCode::Tab, KeyModifiers::CONTROL));
-    let prev = router.classify(&key(
-        KeyCode::Tab,
-        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    let ctrl = KeyModifiers::CONTROL;
+    assert!(matches!(
+        router.classify(&key(KeyCode::Char('j'), ctrl)),
+        KeyAction::RootStep(-1)
     ));
-    assert!(matches!(next, KeyAction::SectionStep(1)));
-    assert!(matches!(prev, KeyAction::SectionStep(-1)));
-}
-
-#[test]
-fn shift_tab_triggers_previous_field() {
-    let router = router();
-    let action = router.classify(&key(KeyCode::BackTab, KeyModifiers::SHIFT));
-    assert!(matches!(action, KeyAction::FieldStep(-1)));
+    assert!(matches!(
+        router.classify(&key(KeyCode::Char('l'), ctrl)),
+        KeyAction::RootStep(1)
+    ));
+    assert!(matches!(
+        router.classify(&key(KeyCode::Tab, ctrl)),
+        KeyAction::SectionStep(1)
+    ));
+    assert!(matches!(
+        router.classify(&key(KeyCode::Tab, ctrl | KeyModifiers::SHIFT)),
+        KeyAction::SectionStep(-1)
+    ));
+    assert!(matches!(
+        router.classify(&key(KeyCode::BackTab, KeyModifiers::SHIFT)),
+        KeyAction::FieldStep(-1)
+    ));
 }
 
 #[test]

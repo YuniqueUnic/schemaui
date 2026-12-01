@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crate::tui::app::commands::FieldCommand;
 use serde_json::Value;
 
 use crate::tui::model::{FieldKind, FieldSchema};
@@ -250,22 +250,16 @@ impl TextComponent {
         self.commit_edit(next, start)
     }
 
-    fn step_numeric(&mut self, schema: &FieldSchema, key: &KeyEvent) -> bool {
-        let fast = key.modifiers.contains(KeyModifiers::SHIFT);
+    fn step_numeric(&mut self, schema: &FieldSchema, direction: i32, fast: bool) -> bool {
         if schema.presentation.control == Some(crate::ui_ast::FieldControl::Slider)
             && let Some(scale) = crate::tui::model::numeric_scale::NumericScale::from_schema(schema)
         {
-            let direction = if key.code == KeyCode::Left { -1 } else { 1 };
             let current = self.buffer.trim().parse().ok();
             let next = scale.adjust(current, direction, fast).to_string();
             let cursor = next.chars().count();
             return self.commit_edit(next, cursor);
         }
-        let sign = if matches!(key.code, KeyCode::Left) {
-            -1.0
-        } else {
-            1.0
-        };
+        let sign = f64::from(direction);
         let delta = match schema.kind.non_nullable() {
             FieldKind::Integer => {
                 let step = self.palette.numeric.step_i64(fast) as f64 * sign;
@@ -285,55 +279,6 @@ impl TextComponent {
         let next_cursor = next.chars().count();
         self.commit_edit(next, next_cursor)
     }
-
-    fn handle_string_like_key(&mut self, schema: &FieldSchema, key: &KeyEvent) -> bool {
-        if key.modifiers.contains(KeyModifiers::CONTROL) {
-            return match key.code {
-                KeyCode::Char(ch) if ch.eq_ignore_ascii_case(&'w') => self.delete_previous_word(),
-                KeyCode::Char(ch) if ch.eq_ignore_ascii_case(&'y') => self.redo(),
-                KeyCode::Char(ch) if ch.eq_ignore_ascii_case(&'z') => self.undo(),
-                KeyCode::Home => self.move_cursor_start(),
-                KeyCode::End => self.move_cursor_end(),
-                _ => false,
-            };
-        }
-
-        match key.code {
-            KeyCode::Left => self.move_cursor_left(),
-            KeyCode::Right => self.move_cursor_right(),
-            KeyCode::Home if schema.presentation.is_multiline() => self.move_line_boundary(false),
-            KeyCode::End if schema.presentation.is_multiline() => self.move_line_boundary(true),
-            KeyCode::Home => self.move_cursor_start(),
-            KeyCode::End => self.move_cursor_end(),
-            KeyCode::Enter if schema.presentation.is_multiline() => self.insert_char('\n'),
-            KeyCode::Up if schema.presentation.is_multiline() => self.move_cursor_vertical(-1),
-            KeyCode::Down if schema.presentation.is_multiline() => self.move_cursor_vertical(1),
-            KeyCode::Backspace => self.delete_backward(),
-            KeyCode::Delete => self.delete_forward(),
-            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::ALT) => self.insert_char(ch),
-            _ => false,
-        }
-    }
-
-    fn handle_numeric_key(&mut self, schema: &FieldSchema, key: &KeyEvent) -> bool {
-        if key.modifiers.contains(KeyModifiers::CONTROL) {
-            return match key.code {
-                KeyCode::Char(ch) if ch.eq_ignore_ascii_case(&'y') => self.redo(),
-                KeyCode::Char(ch) if ch.eq_ignore_ascii_case(&'z') => self.undo(),
-                _ => false,
-            };
-        }
-
-        match key.code {
-            KeyCode::Left | KeyCode::Right => self.step_numeric(schema, key),
-            KeyCode::Backspace => self.delete_backward(),
-            KeyCode::Delete => self.delete_forward(),
-            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::ALT) => {
-                self.insert_numeric_char(schema.kind.non_nullable(), ch)
-            }
-            _ => false,
-        }
-    }
 }
 
 impl FieldComponent for TextComponent {
@@ -345,10 +290,37 @@ impl FieldComponent for TextComponent {
         self.buffer.clone()
     }
 
-    fn handle_key(&mut self, schema: &FieldSchema, key: &KeyEvent) -> bool {
-        match schema.kind.non_nullable() {
-            FieldKind::String | FieldKind::Json => self.handle_string_like_key(schema, key),
-            FieldKind::Integer | FieldKind::Number => self.handle_numeric_key(schema, key),
+    fn edit(&mut self, schema: &FieldSchema, edit: FieldCommand) -> bool {
+        use FieldCommand::*;
+        let text = matches!(
+            schema.kind.non_nullable(),
+            FieldKind::String | FieldKind::Json
+        );
+        match edit {
+            Backspace => self.delete_backward(),
+            Delete => self.delete_forward(),
+            Undo => self.undo(),
+            Redo => self.redo(),
+            Insert(ch) if text => self.insert_char(ch),
+            Insert(ch) => self.insert_numeric_char(schema.kind.non_nullable(), ch),
+            CursorLeft if text => self.move_cursor_left(),
+            CursorRight if text => self.move_cursor_right(),
+            LineStart | LineEnd if text && schema.presentation.is_multiline() => {
+                self.move_line_boundary(edit == LineEnd)
+            }
+            LineStart | BufferStart if text => self.move_cursor_start(),
+            LineEnd | BufferEnd if text => self.move_cursor_end(),
+            DeleteWord if text => self.delete_previous_word(),
+            Newline if schema.presentation.is_multiline() => self.insert_char('\n'),
+            LineUp | LineDown if schema.presentation.is_multiline() => {
+                self.move_cursor_vertical(if edit == LineUp { -1 } else { 1 })
+            }
+            Decrement | DecrementFast if !text => {
+                self.step_numeric(schema, -1, edit == DecrementFast)
+            }
+            Increment | IncrementFast if !text => {
+                self.step_numeric(schema, 1, edit == IncrementFast)
+            }
             _ => false,
         }
     }

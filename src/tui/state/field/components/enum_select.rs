@@ -1,3 +1,4 @@
+use crate::tui::app::commands::FieldCommand;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -57,9 +58,9 @@ impl FieldComponent for EnumComponent {
             .unwrap_or_else(|| "<select a valid option>".to_string())
     }
 
-    fn handle_key(&mut self, _schema: &FieldSchema, key: &crossterm::event::KeyEvent) -> bool {
-        match key.code {
-            crossterm::event::KeyCode::Up | crossterm::event::KeyCode::Left => {
+    fn edit(&mut self, _schema: &FieldSchema, edit: FieldCommand) -> bool {
+        match edit {
+            FieldCommand::Previous => {
                 if self.labels.is_empty() {
                     return false;
                 }
@@ -70,7 +71,7 @@ impl FieldComponent for EnumComponent {
                 });
                 true
             }
-            crossterm::event::KeyCode::Down | crossterm::event::KeyCode::Right => {
+            FieldCommand::Next => {
                 if self.labels.is_empty() {
                     return false;
                 }

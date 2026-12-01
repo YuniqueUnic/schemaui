@@ -1,0 +1,122 @@
+[
+  {
+    "id": "field.numeric.step.left",
+    "description": "Step value down",
+    "descriptionZh": "数值减一步",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "decrement"
+    },
+    "combos": [
+      "Left"
+    ]
+  },
+  {
+    "id": "field.numeric.step.right",
+    "description": "Step value up",
+    "descriptionZh": "数值加一步",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "increment"
+    },
+    "combos": [
+      "Right"
+    ]
+  },
+  {
+    "id": "field.numeric.fast-step.left",
+    "description": "Fast step value down",
+    "descriptionZh": "数值快速减一步",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "decrementFast"
+    },
+    "combos": [
+      "Shift+Left"
+    ]
+  },
+  {
+    "id": "field.numeric.fast-step.right",
+    "description": "Fast step value up",
+    "descriptionZh": "数值快速加一步",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "incrementFast"
+    },
+    "combos": [
+      "Shift+Right"
+    ]
+  },
+  {
+    "id": "field.numeric.delete.backward",
+    "description": "Delete previous character",
+    "descriptionZh": "删除前一个字符",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "backspace"
+    },
+    "combos": [
+      "Backspace"
+    ]
+  },
+  {
+    "id": "field.numeric.delete.forward",
+    "description": "Delete next character",
+    "descriptionZh": "删除后一个字符",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "delete"
+    },
+    "combos": [
+      "Delete"
+    ]
+  },
+  {
+    "id": "field.numeric.undo",
+    "description": "Undo numeric edit",
+    "descriptionZh": "撤销数值编辑",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "undo"
+    },
+    "combos": [
+      "Ctrl+Z"
+    ]
+  },
+  {
+    "id": "field.numeric.redo",
+    "description": "Redo numeric edit",
+    "descriptionZh": "重做数值编辑",
+    "contexts": [
+      "numeric"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "redo"
+    },
+    "combos": [
+      "Ctrl+Y"
+    ]
+  }
+]

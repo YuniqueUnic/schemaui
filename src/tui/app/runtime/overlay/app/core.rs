@@ -19,7 +19,7 @@ impl App {
     pub(super) fn overlay_help_text(&self) -> String {
         let base = self
             .current_help_text()
-            .unwrap_or_else(|| "Ctrl+S save • Esc/Ctrl+Q exit overlay".to_string());
+            .unwrap_or_else(|| "Editing a nested value".to_string());
         if let Some(editor) = self.active_overlay() {
             format!("L{} • {}", editor.level(), base)
         } else {

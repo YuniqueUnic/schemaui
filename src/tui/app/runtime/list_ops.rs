@@ -52,7 +52,7 @@ impl App {
     pub(super) fn handle_list_add_entry(&mut self) -> bool {
         let Some(target) = self.collection_target() else {
             self.status
-                .set_raw("Focus a repeatable field before Ctrl+N add");
+                .set_raw("Focus a repeatable field to add an entry.");
             return false;
         };
         if target.entry_overlay && !self.save_active_overlay() {
@@ -83,8 +83,7 @@ impl App {
             owner: PopupOwner::VariantSelector { target },
             state,
         });
-        self.status
-            .set_raw("Select variant type (↑/↓ to move, Enter to add, Esc to cancel)");
+        self.status.set_raw("Choose the variant for the new entry.");
     }
 
     fn add_collection_entry(&mut self, target: CollectionTarget, variant: Option<usize>) -> bool {
@@ -118,7 +117,7 @@ impl App {
     pub(super) fn handle_list_remove_entry(&mut self) -> bool {
         let Some(target) = self.collection_target() else {
             self.status
-                .set_raw("Focus a repeatable field before Ctrl+D remove");
+                .set_raw("Focus a repeatable field to remove an entry.");
             return false;
         };
         let (label, empty) = {
@@ -148,7 +147,7 @@ impl App {
     pub(super) fn handle_list_move_entry(&mut self, delta: i32) -> bool {
         let Some(target) = self.collection_target() else {
             self.status
-                .set_raw("Focus a repeatable field before Ctrl+↑/↓ move");
+                .set_raw("Focus a repeatable field to reorder its entries.");
             return false;
         };
         if target.entry_overlay && !self.save_active_overlay() {
@@ -189,7 +188,7 @@ impl App {
         }
         let Some(target) = target else {
             self.status
-                .set_raw("Focus a repeatable field before Ctrl+←/→ select");
+                .set_raw("Focus a repeatable field to select an entry.");
             return false;
         };
         if target.entry_overlay && !self.save_active_overlay() {

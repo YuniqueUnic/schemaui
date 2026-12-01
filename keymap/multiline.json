@@ -1,0 +1,80 @@
+[
+  {
+    "id": "field.multiline.newline",
+    "description": "Insert newline",
+    "descriptionZh": "插入换行",
+    "contexts": [
+      "multiline"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "newline"
+    },
+    "combos": [
+      "Enter",
+      "Shift+Enter"
+    ]
+  },
+  {
+    "id": "field.multiline.up",
+    "description": "Move to previous text line",
+    "descriptionZh": "移到上一行",
+    "contexts": [
+      "multiline"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "lineUp"
+    },
+    "combos": [
+      "Up",
+      "Shift+Up"
+    ]
+  },
+  {
+    "id": "field.multiline.down",
+    "description": "Move to next text line",
+    "descriptionZh": "移到下一行",
+    "contexts": [
+      "multiline"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "lineDown"
+    },
+    "combos": [
+      "Down",
+      "Shift+Down"
+    ]
+  },
+  {
+    "id": "field.multiline.start",
+    "description": "Jump to text start",
+    "descriptionZh": "跳到文本开头",
+    "contexts": [
+      "multiline"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "bufferStart"
+    },
+    "combos": [
+      "Ctrl+Home"
+    ]
+  },
+  {
+    "id": "field.multiline.end",
+    "description": "Jump to text end",
+    "descriptionZh": "跳到文本结尾",
+    "contexts": [
+      "multiline"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "bufferEnd"
+    },
+    "combos": [
+      "Ctrl+End"
+    ]
+  }
+]

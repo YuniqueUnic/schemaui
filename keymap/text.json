@@ -1,0 +1,167 @@
+[
+  {
+    "id": "field.text.cursor.left",
+    "description": "Move cursor left",
+    "descriptionZh": "光标左移",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "cursorLeft"
+    },
+    "combos": [
+      "Left"
+    ]
+  },
+  {
+    "id": "field.text.cursor.right",
+    "description": "Move cursor right",
+    "descriptionZh": "光标右移",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "cursorRight"
+    },
+    "combos": [
+      "Right"
+    ]
+  },
+  {
+    "id": "field.text.cursor.home",
+    "description": "Jump to line start",
+    "descriptionZh": "跳到行首",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "lineStart"
+    },
+    "combos": [
+      "Home"
+    ]
+  },
+  {
+    "id": "field.text.cursor.end",
+    "description": "Jump to line end",
+    "descriptionZh": "跳到行尾",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "lineEnd"
+    },
+    "combos": [
+      "End"
+    ]
+  },
+  {
+    "id": "field.text.delete.backward",
+    "description": "Delete previous character",
+    "descriptionZh": "删除前一个字符",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "backspace"
+    },
+    "combos": [
+      "Backspace"
+    ]
+  },
+  {
+    "id": "field.text.delete.forward",
+    "description": "Delete next character",
+    "descriptionZh": "删除后一个字符",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "delete"
+    },
+    "combos": [
+      "Delete"
+    ]
+  },
+  {
+    "id": "field.text.delete.word",
+    "description": "Delete previous word",
+    "descriptionZh": "删除前一个单词",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "deleteWord"
+    },
+    "combos": [
+      "Ctrl+W"
+    ]
+  },
+  {
+    "id": "field.text.undo",
+    "description": "Undo text edit",
+    "descriptionZh": "撤销文本编辑",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "undo"
+    },
+    "combos": [
+      "Ctrl+Z"
+    ]
+  },
+  {
+    "id": "field.text.redo",
+    "description": "Redo text edit",
+    "descriptionZh": "重做文本编辑",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "redo"
+    },
+    "combos": [
+      "Ctrl+Y"
+    ]
+  },
+  {
+    "id": "field.text.buffer.start",
+    "description": "Jump to the start of the buffer",
+    "descriptionZh": "移至缓冲区开头",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "bufferStart"
+    },
+    "combos": [
+      "Ctrl+Home"
+    ]
+  },
+  {
+    "id": "field.text.buffer.end",
+    "description": "Jump to the end of the buffer",
+    "descriptionZh": "移至缓冲区末尾",
+    "contexts": [
+      "text"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "bufferEnd"
+    },
+    "combos": [
+      "Ctrl+End"
+    ]
+  }
+]

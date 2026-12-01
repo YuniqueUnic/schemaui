@@ -9,18 +9,17 @@ use super::editor::CompositeEditorOverlay;
 use super::state::{FocusDirection, FocusOutcome};
 
 mod core;
-mod input;
 mod list_ops;
 mod open;
 mod popup_ops;
 mod validation;
 
 const MSG_NO_FIELD_SELECTED: &str = "No field selected";
-const MSG_SELECT_VARIANT_BEFORE_EDIT: &str =
-    "Select a variant via Enter before editing (oneOf/anyOf)";
+const MSG_SELECT_VARIANT_BEFORE_EDIT: &str = "Choose a variant before editing (oneOf/anyOf)";
 const MSG_FOCUS_COMPOSITE_BEFORE_EDITING: &str =
     "Focus a composite or composite list field before editing";
-const MSG_OVERLAY_DIRTY_CONFIRM_EXIT: &str = "Overlay dirty. Press Esc again to discard changes.";
+const MSG_OVERLAY_DIRTY_CONFIRM_EXIT: &str =
+    "Overlay has unsaved changes. Repeat the close command to discard them.";
 
 impl App {
     fn validate_overlay_before_commit(
@@ -87,7 +86,10 @@ impl App {
         payload.apply(host_state)
     }
 
-    fn handle_overlay_focus_command(&mut self, command: &FormCommand) -> bool {
+    pub(in crate::tui::app::runtime) fn handle_overlay_focus_command(
+        &mut self,
+        command: &FormCommand,
+    ) -> bool {
         if !matches!(
             command,
             FormCommand::FocusNextField | FormCommand::FocusPrevField

@@ -102,8 +102,17 @@ fn bool_labels_follow_palette_configuration() {
 
 #[test]
 fn overlay_context_uses_custom_instructions() {
-    let options =
-        UiOptions::default().with_overlay_instructions("Ctrl+X remove • Ctrl+Y duplicate");
+    let options = UiOptions::default()
+        .with_overlay_instructions("Ctrl+X remove • Ctrl+Y duplicate")
+        .with_keymap_json(
+            r#"[{"id":"selection","description":"Next entry","contexts":["collection"],
+                              "combos":["Ctrl+B"],"action":{"kind":"listSelect","delta":1}}]"#,
+        )
+        .unwrap();
+    assert_eq!(
+        options.component_palette().collection.list_hint,
+        "Ctrl+B next"
+    );
     let palette = options.component_palette();
     let field = FieldState::from_schema_with_palette(key_value_schema(), Arc::clone(&palette));
 

@@ -277,6 +277,10 @@ pub struct CommonArgs {
         help = "override terminal cell pixels when the terminal does not report them (TUI only)"
     )]
     pub image_cell_size: Option<schemaui::tui::app::options::ImageCellSize>,
+    /// Read a flat JSON keymap for the terminal editor.
+    #[cfg(feature = "tui")]
+    #[arg(long, value_name = "FILE")]
+    pub keymap: Option<std::path::PathBuf>,
 }
 
 impl CommonArgs {
@@ -306,6 +310,8 @@ impl CommonArgs {
             image_protocol: local.image_protocol.or(self.image_protocol),
             #[cfg(feature = "tui")]
             image_cell_size: local.image_cell_size.or(self.image_cell_size),
+            #[cfg(feature = "tui")]
+            keymap: local.keymap.clone().or_else(|| self.keymap.clone()),
         }
     }
 }

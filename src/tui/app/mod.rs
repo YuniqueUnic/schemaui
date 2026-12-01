@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod deadline;
 pub mod input;
 pub mod keymap;

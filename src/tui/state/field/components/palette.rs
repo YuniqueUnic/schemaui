@@ -1,3 +1,7 @@
+use crate::tui::app::{
+    commands::Command,
+    keymap::{self, KeymapContext, KeymapStore},
+};
 use std::borrow::Cow;
 
 /// Numeric stepping behaviour shared by text/numeric components.
@@ -138,16 +142,49 @@ impl CollectionHints {
         self.list_hint = hint.into();
         self
     }
+
+    pub(crate) fn for_keymap(keys: &KeymapStore) -> Self {
+        use Command::*;
+        let labels = |commands: &[(Command, &str)]| {
+            commands
+                .iter()
+                .filter_map(|(action, label)| {
+                    keys.first_key(
+                        action,
+                        &[
+                            KeymapContext::Collection,
+                            KeymapContext::Overlay,
+                            KeymapContext::Default,
+                        ],
+                    )
+                    .map(|key| format!("{key} {label}"))
+                })
+                .collect::<Vec<_>>()
+                .join(" • ")
+        };
+        Self {
+            overlay_instructions: labels(&[
+                (ListAddEntry, "add"),
+                (ListRemoveEntry, "remove"),
+                (ListSelect { delta: -1 }, "previous"),
+                (ListSelect { delta: 1 }, "next"),
+                (ListMove { delta: -1 }, "move up"),
+                (ListMove { delta: 1 }, "move down"),
+            ])
+            .into(),
+            list_hint: labels(&[
+                (ListSelect { delta: -1 }, "previous"),
+                (ListSelect { delta: 1 }, "next"),
+                (EditComposite, "edit"),
+            ])
+            .into(),
+        }
+    }
 }
 
 impl Default for CollectionHints {
     fn default() -> Self {
-        Self {
-            overlay_instructions: Cow::Borrowed(
-                "Ctrl+N add • Ctrl+D remove • Ctrl+←/→ select • Ctrl+↑/↓ reorder",
-            ),
-            list_hint: Cow::Borrowed("(Ctrl+Left/Right select, Ctrl+E edit)"),
-        }
+        Self::for_keymap(&keymap::default_store())
     }
 }
 
@@ -168,14 +205,28 @@ impl CompositeHints {
         self.multi_variant_hint = hint.into();
         self
     }
+
+    pub(crate) fn for_keymap(keys: &KeymapStore) -> Self {
+        let key = keys.first_key(
+            &Command::TogglePopup,
+            &[KeymapContext::CompositeInput, KeymapContext::Default],
+        );
+        Self {
+            single_variant_hint: key
+                .map(|key| format!(" ({key} to choose)"))
+                .unwrap_or_default()
+                .into(),
+            multi_variant_hint: key
+                .map(|key| format!(" ({key} to toggle)"))
+                .unwrap_or_default()
+                .into(),
+        }
+    }
 }
 
 impl Default for CompositeHints {
     fn default() -> Self {
-        Self {
-            single_variant_hint: Cow::Borrowed(" (Enter to choose)"),
-            multi_variant_hint: Cow::Borrowed(" (Enter to toggle)"),
-        }
+        Self::for_keymap(&keymap::default_store())
     }
 }
 

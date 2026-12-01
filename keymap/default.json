@@ -1,0 +1,221 @@
+[
+  {
+    "id": "field.next",
+    "description": "Next field",
+    "descriptionZh": "下一个字段",
+    "contexts": [
+      "default",
+      "overlay"
+    ],
+    "action": {
+      "kind": "fieldStep",
+      "delta": 1
+    },
+    "combos": [
+      "Tab",
+      "Down"
+    ]
+  },
+  {
+    "id": "field.prev",
+    "description": "Previous field",
+    "descriptionZh": "上一个字段",
+    "contexts": [
+      "default",
+      "overlay"
+    ],
+    "action": {
+      "kind": "fieldStep",
+      "delta": -1
+    },
+    "combos": [
+      "BackTab",
+      "Up"
+    ]
+  },
+  {
+    "id": "section.next",
+    "description": "Next section",
+    "descriptionZh": "下一个分区",
+    "contexts": [
+      "default"
+    ],
+    "action": {
+      "kind": "sectionStep",
+      "delta": 1
+    },
+    "combos": [
+      "Ctrl+Tab"
+    ]
+  },
+  {
+    "id": "section.prev",
+    "description": "Previous section",
+    "descriptionZh": "上一个分区",
+    "contexts": [
+      "default"
+    ],
+    "action": {
+      "kind": "sectionStep",
+      "delta": -1
+    },
+    "combos": [
+      "Ctrl+Shift+Tab"
+    ]
+  },
+  {
+    "id": "root.next",
+    "description": "Next root tab",
+    "descriptionZh": "下一个根标签",
+    "contexts": [
+      "default"
+    ],
+    "action": {
+      "kind": "rootStep",
+      "delta": 1
+    },
+    "combos": [
+      "Ctrl+L"
+    ]
+  },
+  {
+    "id": "root.prev",
+    "description": "Previous root tab",
+    "descriptionZh": "上一个根标签",
+    "contexts": [
+      "default"
+    ],
+    "action": {
+      "kind": "rootStep",
+      "delta": -1
+    },
+    "combos": [
+      "Ctrl+J"
+    ]
+  },
+  {
+    "id": "popup.activate",
+    "description": "Open popup / apply selection",
+    "descriptionZh": "打开弹窗 / 应用选择",
+    "contexts": [
+      "default",
+      "boolean",
+      "enum",
+      "multiSelect",
+      "composite"
+    ],
+    "action": {
+      "kind": "togglePopup"
+    },
+    "combos": [
+      "Enter"
+    ]
+  },
+  {
+    "id": "composite.edit",
+    "description": "Open composite editor",
+    "descriptionZh": "打开复合编辑器",
+    "contexts": [
+      "default",
+      "collection"
+    ],
+    "action": {
+      "kind": "editComposite"
+    },
+    "combos": [
+      "Ctrl+E"
+    ]
+  },
+  {
+    "id": "app.save",
+    "description": "Save & validate (overlays stay open)",
+    "descriptionZh": "保存并验证（覆盖层保持打开）",
+    "contexts": [
+      "default",
+      "overlay"
+    ],
+    "action": {
+      "kind": "save"
+    },
+    "combos": [
+      "Ctrl+S"
+    ]
+  },
+  {
+    "id": "app.quit",
+    "description": "Save & Exit",
+    "descriptionZh": "保存并退出",
+    "contexts": [
+      "default"
+    ],
+    "action": {
+      "kind": "quit"
+    },
+    "combos": [
+      "Ctrl+Q"
+    ]
+  },
+  {
+    "id": "app.leave",
+    "description": "Exit without saving",
+    "descriptionZh": "不保存退出",
+    "contexts": [
+      "default",
+      "overlay"
+    ],
+    "action": {
+      "kind": "leave"
+    },
+    "combos": [
+      "Ctrl+C"
+    ]
+  },
+  {
+    "id": "status.reset",
+    "description": "Cancel / clear status (overlays: pop current level)",
+    "descriptionZh": "取消 / 清除状态（覆盖层：弹出当前层）",
+    "contexts": [
+      "default"
+    ],
+    "action": {
+      "kind": "resetStatus"
+    },
+    "combos": [
+      "Esc"
+    ]
+  },
+  {
+    "id": "help.show",
+    "description": "Show help and error summary",
+    "descriptionZh": "显示帮助与错误摘要",
+    "contexts": [
+      "default",
+      "collection",
+      "overlay"
+    ],
+    "action": {
+      "kind": "showHelp"
+    },
+    "combos": [
+      "Ctrl+?",
+      "Ctrl+H"
+    ]
+  },
+  {
+    "id": "content.open",
+    "description": "View field / option content",
+    "descriptionZh": "查看字段 / 选项富内容",
+    "contexts": [
+      "default",
+      "collection",
+      "overlay",
+      "popup"
+    ],
+    "action": {
+      "kind": "viewContent"
+    },
+    "combos": [
+      "Ctrl+P"
+    ]
+  }
+]

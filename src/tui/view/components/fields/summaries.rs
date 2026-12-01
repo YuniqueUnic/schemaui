@@ -141,17 +141,6 @@ pub(super) fn composite_selector_lines(field: &FieldState) -> Option<Vec<Line<'s
         lines.push(Line::from(spans));
     }
 
-    // 改进：更清晰的操作提示
-    let hint = if view.multi {
-        "  Press Enter to toggle • Ctrl+E to open editor"
-    } else {
-        "  Press Enter to select • Ctrl+E to open editor"
-    };
-    lines.push(Line::from(vec![Span::styled(
-        hint,
-        Style::default().fg(Color::DarkGray),
-    )]));
-
     // 改进：显示当前激活的变体
     if view.multi {
         let active_titles: Vec<_> = view

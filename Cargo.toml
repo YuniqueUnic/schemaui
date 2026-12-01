@@ -21,7 +21,8 @@ readme = "README.md"
 # node_modules is full of — 2445 stray files, 85% of the unpacked tarball.
 include = [
   "/Cargo.toml",
-  "/keymap/default.keymap.json",
+  "/keymap/*.json",
+  "/examples/host_command.rs",
   "/src/**",
   "/web/dist/**",
   "/README.md",
@@ -108,6 +109,11 @@ url = { version = "2", optional = true }
 ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 # This registry fork includes upstream resvg #1238 and #1239 for cropped nested layers.
 resvg = { package = "schemaui-resvg", version = "=0.50.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts"], optional = true }
+
+[[example]]
+name = "host_command"
+path = "examples/host_command.rs"
+required-features = ["tui"]
 
 [[example]]
 name = "demo"

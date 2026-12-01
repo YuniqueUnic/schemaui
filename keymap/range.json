@@ -1,0 +1,94 @@
+[
+  {
+    "id": "field.range.endpoint.lower",
+    "description": "Focus the lower endpoint",
+    "descriptionZh": "聚焦下界",
+    "contexts": [
+      "range"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "lowerEndpoint"
+    },
+    "combos": [
+      "Up",
+      "Shift+Up"
+    ]
+  },
+  {
+    "id": "field.range.endpoint.upper",
+    "description": "Focus the upper endpoint",
+    "descriptionZh": "聚焦上界",
+    "contexts": [
+      "range"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "upperEndpoint"
+    },
+    "combos": [
+      "Down",
+      "Shift+Down"
+    ]
+  },
+  {
+    "id": "field.range.step.left",
+    "description": "Decrease the focused endpoint",
+    "descriptionZh": "减小当前端点",
+    "contexts": [
+      "range"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "decrement"
+    },
+    "combos": [
+      "Left"
+    ]
+  },
+  {
+    "id": "field.range.step.right",
+    "description": "Increase the focused endpoint",
+    "descriptionZh": "增大当前端点",
+    "contexts": [
+      "range"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "increment"
+    },
+    "combos": [
+      "Right"
+    ]
+  },
+  {
+    "id": "field.range.fast.left",
+    "description": "Decrease the focused endpoint by a large step",
+    "descriptionZh": "减小当前端点（大步长）",
+    "contexts": [
+      "range"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "decrementFast"
+    },
+    "combos": [
+      "Shift+Left"
+    ]
+  },
+  {
+    "id": "field.range.fast.right",
+    "description": "Increase the focused endpoint by a large step",
+    "descriptionZh": "增大当前端点（大步长）",
+    "contexts": [
+      "range"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "incrementFast"
+    },
+    "combos": [
+      "Shift+Right"
+    ]
+  }
+]

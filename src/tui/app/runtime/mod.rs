@@ -1,6 +1,5 @@
 use crate::core::frontend::SessionOutcome;
 use crate::draft::SessionDraft;
-use crate::tui::model::FieldKind;
 use crate::tui::state::FormState;
 use crate::tui::view::{
     self, CompositeOverlay, HelpErrorRender, HelpOverlayPage, HelpOverlayRender,
@@ -18,7 +17,6 @@ use std::{
 
 use super::{
     deadline,
-    input::InputRouter,
     keymap::{KeymapContext, KeymapStore},
     options::UiOptions,
     popup::PopupState,
@@ -29,6 +27,8 @@ use super::{
 mod commands;
 mod content;
 mod help;
+mod host;
+mod input;
 mod list_ops;
 mod modal;
 use modal::Modal;
@@ -68,7 +68,6 @@ pub(crate) struct App {
     timed_out: bool,
     modal: Modal,
     overlay_stack: Vec<CompositeEditorOverlay>,
-    input_router: InputRouter,
     keymap_store: Arc<KeymapStore>,
     draft: Option<SessionDraft>,
     content_renderer: crate::tui::content::ContentRenderer,
@@ -84,7 +83,7 @@ struct HelpOverlayState {
 
 impl App {
     pub fn new(form_state: FormState, validator: Validator, options: UiOptions) -> Self {
-        let keymap_store = options.keymap_store.clone();
+        let keymap_store = options.keymap.store.clone();
         let content_renderer = crate::tui::content::ContentRenderer::new(
             options.image_protocol,
             options.image_cell_size,
@@ -105,7 +104,6 @@ impl App {
             timed_out: false,
             modal: Modal::None,
             overlay_stack: Vec::new(),
-            input_router: InputRouter::new(keymap_store.clone()),
             keymap_store,
             draft: None,
             content_renderer,
@@ -166,6 +164,7 @@ impl App {
     }
 
     pub fn run(&mut self) -> Result<SessionOutcome> {
+        self.options.validate_commands()?;
         let mut terminal = TerminalGuard::new()?;
         while !self.should_quit {
             if deadline::has_passed(self.deadline, Instant::now()) {

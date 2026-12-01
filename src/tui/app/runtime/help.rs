@@ -12,61 +12,32 @@ impl App {
         }
     }
 
-    fn current_help_contexts(&self) -> Vec<KeymapContext> {
+    pub(super) fn current_help_contexts(&self) -> Vec<KeymapContext> {
         if self.modal.content().is_some() {
             return vec![KeymapContext::Content];
         }
         if self.modal.popup().is_some() {
             return vec![KeymapContext::Popup];
         }
-
-        if self.overlay_depth() > 0 {
-            if self
-                .active_overlay()
-                .is_some_and(|editor| !editor.form_is_focused())
-            {
-                return vec![KeymapContext::Overlay];
-            }
-            let mut contexts = vec![KeymapContext::Overlay];
-            if let Some(field) = self
-                .active_overlay()
-                .and_then(|editor| editor.form_state().focused_field())
-                && let Some(field_context) = field_help_context(&field.schema.kind)
-            {
-                contexts.push(field_context);
-            }
-            if let Some(field) = self
-                .active_overlay()
-                .and_then(|editor| editor.form_state().focused_field())
-            {
-                if field.is_multiline() {
-                    contexts.push(KeymapContext::MultilineInput);
-                }
-                if field.range_endpoint().is_some() {
-                    contexts.push(KeymapContext::RangeInput);
-                }
-            }
+        if let Some(editor) = self.active_overlay() {
+            let mut contexts = if editor.form_is_focused() {
+                editor
+                    .form_state()
+                    .focused_field()
+                    .map(|field| field.key_contexts())
+                    .unwrap_or_default()
+            } else {
+                vec![KeymapContext::OverlayEntries]
+            };
+            contexts.extend([KeymapContext::Overlay, KeymapContext::Default]);
             return contexts;
         }
-
-        let Some(field) = self.form_state.focused_field() else {
-            return vec![KeymapContext::Default];
-        };
-
-        if field.is_composite_list() {
-            return vec![KeymapContext::Collection];
-        }
-
-        let mut contexts = vec![KeymapContext::Default];
-        if let Some(field_context) = field_help_context(&field.schema.kind) {
-            contexts.push(field_context);
-        }
-        if field.is_multiline() {
-            contexts.push(KeymapContext::MultilineInput);
-        }
-        if field.range_endpoint().is_some() {
-            contexts.push(KeymapContext::RangeInput);
-        }
+        let mut contexts = self
+            .form_state
+            .focused_field()
+            .map(|field| field.key_contexts())
+            .unwrap_or_default();
+        contexts.push(KeymapContext::Default);
         contexts
     }
 
@@ -81,6 +52,10 @@ impl App {
             ("Form".to_string(), vec![KeymapContext::Default]),
             ("List".to_string(), vec![KeymapContext::Collection]),
             ("Overlay".to_string(), vec![KeymapContext::Overlay]),
+            (
+                "Entry tabs".to_string(),
+                vec![KeymapContext::OverlayEntries],
+            ),
             ("Popup".to_string(), vec![KeymapContext::Popup]),
             ("Help".to_string(), vec![KeymapContext::Help]),
             ("Content".to_string(), vec![KeymapContext::Content]),
@@ -129,9 +104,11 @@ impl App {
 
     pub(super) fn handle_help_overlay_key(&mut self, key: &KeyEvent) {
         let action = self
-            .input_router
-            .classify_for_contexts(key, &[KeymapContext::Help]);
-        if matches!(action, crate::tui::app::input::KeyAction::HelpClose) {
+            .keymap_store
+            .command(key, &[KeymapContext::Help])
+            .cloned()
+            .unwrap_or(crate::tui::app::commands::Command::None);
+        if matches!(action, crate::tui::app::commands::Command::HelpClose) {
             self.modal.close();
             return;
         }
@@ -153,7 +130,7 @@ impl App {
             .unwrap_or(0);
 
         match action {
-            crate::tui::app::input::KeyAction::HelpPageStep(delta) => {
+            crate::tui::app::commands::Command::HelpPageStep { delta } => {
                 let total = state.pages.len();
                 if total > 0 {
                     let next = (state.page as i32 + delta).rem_euclid(total as i32) as usize;
@@ -170,7 +147,7 @@ impl App {
                     })
                     .unwrap_or(0);
             }
-            crate::tui::app::input::KeyAction::HelpShortcutScroll(delta) => {
+            crate::tui::app::commands::Command::HelpShortcutScroll { delta } => {
                 if delta < 0 {
                     state.shortcut_offset = state
                         .shortcut_offset
@@ -180,7 +157,7 @@ impl App {
                         (state.shortcut_offset + delta as usize).min(shortcut_max_offset);
                 }
             }
-            crate::tui::app::input::KeyAction::HelpShortcutPage(delta) => {
+            crate::tui::app::commands::Command::HelpShortcutPage { delta } => {
                 let step = shortcut_capacity.saturating_mul(delta.unsigned_abs() as usize);
                 if delta < 0 {
                     state.shortcut_offset = state.shortcut_offset.saturating_sub(step);
@@ -188,13 +165,13 @@ impl App {
                     state.shortcut_offset = (state.shortcut_offset + step).min(shortcut_max_offset);
                 }
             }
-            crate::tui::app::input::KeyAction::HelpShortcutHome => {
+            crate::tui::app::commands::Command::HelpShortcutHome => {
                 state.shortcut_offset = 0;
             }
-            crate::tui::app::input::KeyAction::HelpShortcutEnd => {
+            crate::tui::app::commands::Command::HelpShortcutEnd => {
                 state.shortcut_offset = shortcut_max_offset;
             }
-            crate::tui::app::input::KeyAction::HelpErrorScroll(delta) => {
+            crate::tui::app::commands::Command::HelpErrorScroll { delta } => {
                 if delta < 0 {
                     state.error_offset = state
                         .error_offset
@@ -313,24 +290,6 @@ impl App {
             overlay.shortcut_offset = next_shortcut_offset;
             overlay.error_offset = next_error_offset;
         }
-    }
-}
-
-fn field_help_context(kind: &FieldKind) -> Option<KeymapContext> {
-    match kind {
-        FieldKind::Nullable(inner) => field_help_context(inner),
-        FieldKind::String | FieldKind::Json => Some(KeymapContext::TextInput),
-        FieldKind::Integer | FieldKind::Number => Some(KeymapContext::NumericInput),
-        FieldKind::Boolean => Some(KeymapContext::BooleanInput),
-        FieldKind::Enum { .. } => Some(KeymapContext::EnumInput),
-        FieldKind::Composite(_) => Some(KeymapContext::CompositeInput),
-        FieldKind::Array(inner) => match inner.as_ref() {
-            FieldKind::Enum { .. } => Some(KeymapContext::MultiSelectInput),
-            FieldKind::String | FieldKind::Integer | FieldKind::Number | FieldKind::Boolean => None,
-            FieldKind::Composite(_) => None,
-            _ => Some(KeymapContext::ArrayBufferInput),
-        },
-        FieldKind::KeyValue(_) => None,
     }
 }
 

@@ -10,8 +10,7 @@ It is designed for engineers who need to:
 - Safely extend/refactor the TUI, overlays, or key bindings.
 - Explain these concepts to other teammates.
 
-The content reflects the **current codebase** under `src/tui` and
-`keymap/default.keymap.json`.
+The content reflects the **current codebase** under `src/tui` and `keymap/`.
 
 ---
 
@@ -349,7 +348,7 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
                           ▼
                    overlay FormState + StatusLine
                           │
-        (InputRouter + Keymap reused inside overlay)
+        (shared command dispatch in the nested editor)
                           │
                           ▼
                      Ctrl+S ──▶ save_active_overlay (stay open)
@@ -418,130 +417,37 @@ popups.
 
 ---
 
-## 3. Keymap model & contexts
+## 3. Keymaps, focus and commands
 
-The keymap is defined in JSON and parsed at startup.
-
-**Key code:**
-
-- `keymap/default.keymap.json` – keymap data
-- `src/tui/app/keymap.rs` – parsing, `KeymapContext`, `KeymapStore`
-- `src/tui/app/options.rs` – wiring into `UiOptions`
-- `src/tui/app/input.rs` – `KeyAction`, `KeyBindingMap`, `InputRouter`
-
-### 3.1 JSON structure
-
-Each entry in `default.keymap.json` looks like this:
+The JSON files in `keymap/` contain the shipped bindings. The Cargo build
+combines them into the flat array loaded by the terminal and generates the
+shortcut tables in both READMEs. Each row supplies a stable ID, contexts, key
+combinations, an action and a help description.
 
 ```json
 {
-  "id": "list.move.up",
-  "description": "Move entry up",
-  "contexts": ["collection", "overlay"],
-  "dispatch": true,
-  "action": { "kind": "listMove", "delta": -1 },
-  "combos": ["Ctrl+Up"]
+  "id": "field.text.delete.word",
+  "contexts": ["text"],
+  "combos": ["Ctrl+W"],
+  "action": { "kind": "field", "edit": "deleteWord" },
+  "description": "Delete the previous word"
 }
 ```
 
-Fields:
+`KeymapStore` compiles each combination to a key pattern. For an editor event it
+checks the focused field, the enclosing editor and then the default context.
+Popups, help and the content viewer handle input only in their own contexts. The
+winning binding supplies both the command and the text shown in help. Disabled
+rows do not claim their keys. Text insertion and bracketed paste reach the
+focused field separately.
 
-- `id` – stable identifier for the binding (used in docs/logs).
-- `description` – human-readable text used in help messages.
-- `contexts` – semantic scopes (`"default"`, `"collection"`, `"overlay"`,
-  `"help"`, `"text"`, `"numeric"`).
-- `dispatch` – optional; `false` means the binding is help-only and must not
-  intercept the real key event.
-- `action` – tagged union that deserializes to `RawAction` → `KeyAction`.
-- `combos` – list of textual combos (e.g. `"Ctrl+Shift+Tab"`).
-
-`KeymapStore` parses these entries, converts them into `KeyBinding` instances
-with parsed `KeyPattern`s, and exposes two main APIs:
-
-```rust
-pub fn classify(&self, key: &KeyEvent) -> Option<KeyAction>;
-pub fn help_text(&self, context: KeymapContext) -> Option<String>;
-```
-
-### 3.2 Keymap contexts
-
-`KeymapContext` represents semantic groups for help text:
-
-```rust
-pub enum KeymapContext {
-    Default,
-    Collection,
-    Overlay,
-    Help,
-    TextInput,
-    NumericInput,
-}
-```
-
-They are **not** used to filter which keys fire; instead they:
-
-- Determine which bindings contribute to the footer help string.
-- Drive which bindings appear in the help overlay for each page.
-- Allow help-only field editor hints to live in the same JSON source as
-  dispatching shortcuts.
-
-The runtime picks one or more contexts based on focus:
-
-```rust
-fn current_help_text(&self) -> Option<String> {
-    if !self.options.show_help { return None; }
-    let contexts = self.current_help_contexts();
-    self.keymap_store.help_text_for_contexts(&contexts)
-}
-```
-
-Semantic meaning:
-
-- **Default** – app-wide navigation and editing when not in a special list
-  context and not inside an overlay.
-- **Collection** – list operations (add/remove/select/move entries) when a
-  collection-like field is focused on the main page.
-- **Overlay** – actions while inside any overlay (including list operations for
-  collections inside overlays).
-- **Help** – modal help-overlay controls such as close, page switching,
-  shortcuts scrolling, and horizontal error-text scrolling.
-- **TextInput** – help-only hints for `string` / `json` text editing
-  (`Left/Right`, `Home/End`, delete, undo/redo, `Ctrl+W`).
-- **NumericInput** – help-only hints for `integer` / `number` editors
-  (`Left/Right` stepper, `Shift+Left/Right` fast-stepper, delete, undo/redo).
-
-### 3.3 From KeyEvent to AppCommand/FormCommand
-
-Event flow (simplified):
-
-```text
-KeyEvent (crossterm)
-    │
-    ▼
-InputRouter::classify
-    │  uses KeymapStore::classify (KeyPattern match)
-    ▼
-KeyAction
-    │
-    ▼
-KeyBindingMap::resolve
-    │
-    ▼
-CommandDispatch::{Form(FormCommand), App(AppCommand)}
-    │
-    ├─ FormCommand  → FormEngine & FormState
-    └─ AppCommand   → App::handle_app_command / handle_overlay_app_command
-```
-
-The distinction:
-
-- `FormCommand` – mutates `FormState` (focus changes, value edits, list ops).
-- `AppCommand` – controls overlays, popups, save/quit, help overlay, etc.
-
-Because contexts affect **only help**, the classification pipeline stays simple
-and predictable.
-
----
+`runtime/input.rs` dispatches commands for both root and nested forms. Field
+components apply semantic edits such as deleting a word or increasing a number.
+Rust hosts add named callbacks through `UiOptions::with_host_command`. A
+callback receives the focused pointer and its current value in the active
+editor. Replacement goes through the field representation and the active
+validator before the edit is committed.
+[Runnable host example](../../examples/host_command.rs)
 
 ## 4. Concept → code → keymap mapping
 
@@ -570,56 +476,12 @@ This section gives a concrete, non-exhaustive checklist for typical TUI changes.
 
 ### 5.1 Adding or changing a key binding
 
-1. **Add or update** an entry in `keymap/default.keymap.json`:
-
-   ```json
-   {
-     "id": "help.toggle",
-     "description": "Toggle help overlay",
-     "contexts": ["default", "collection", "overlay"],
-     "action": { "kind": "showHelp" },
-     "combos": ["Ctrl+?"]
-   }
-   ```
-
-2. **Ensure** the action is supported in `RawAction` → `KeyAction` mapping
-   (`src/tui/app/keymap.rs`):
-
-   ```rust
-   #[serde(tag = "kind", rename_all = "camelCase")]
-   enum RawAction {
-       Save,
-       Quit,
-       ResetStatus,
-       TogglePopup,
-       EditComposite,
-       ShowHelp,
-       // ...
-   }
-
-   impl RawAction {
-       fn into_action(self) -> KeyAction {
-           match self {
-               RawAction::ShowHelp => KeyAction::ShowHelp,
-               // ...
-           }
-       }
-   }
-   ```
-
-3. **Map** the `KeyAction` to a `CommandDispatch` in `KeyBindingMap::resolve`
-   (`src/tui/app/input.rs`):
-
-   ```rust
-   KeyAction::ShowHelp => self
-       .bindings
-       .get(&KeyActionDiscriminant::ShowHelp)
-       .cloned()
-       .unwrap_or(CommandDispatch::App(AppCommand::ShowHelp)),
-   ```
-
-4. **Handle** the `AppCommand` in `App::handle_app_command` or
-   `handle_overlay_app_command` (`src/tui/app/runtime/mod.rs`).
+Edit the owning context file in `keymap/`. Use an existing action when the
+operation already exists. For a new built-in field operation, add a semantic
+edit in `src/tui/app/commands.rs` and implement it in the field component. Use a
+registered host command for application-specific operations. Check both the
+visible help and the resulting field value in root and nested editors.
+[Command journey tests](../../src/tests/tui/app/command_journeys.rs)
 
 ### 5.2 Adding a new overlay-based editor
 
