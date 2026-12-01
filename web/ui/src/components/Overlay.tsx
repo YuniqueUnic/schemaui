@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -29,36 +29,54 @@ interface OverlayContextValue {
 
 interface OverlayFrame extends OverlayOptions {
   id: number;
+  opener: HTMLElement | SVGElement | null;
 }
 
 const OverlayContext = createContext<OverlayContextValue | null>(null);
+
+function focusOpener(frame?: OverlayFrame, event?: Event) {
+  if (frame?.opener?.isConnected) {
+    event?.preventDefault();
+    frame.opener.focus();
+  }
+}
 
 export function OverlayProvider({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   const [stack, setStack] = useState<OverlayFrame[]>([]);
   const nextId = useRef(1);
+  const lastVisibleStack = useRef<OverlayFrame[]>([]);
+  const top = stack[stack.length - 1];
 
   const close = useCallback(() => {
     setStack((current) => current.slice(0, -1));
   }, []);
 
   const open = useCallback((next: OverlayOptions) => {
-    setStack((current) => [
-      ...current,
-      {
-        ...next,
-        id: nextId.current++,
-      },
-    ]);
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
+    const frame = { ...next, id: nextId.current++, opener };
+    setStack((current) => [...current, frame]);
   }, []);
 
-  const top = stack[stack.length - 1];
+  useLayoutEffect(() => {
+    if (stack.length === 0) return; // Radix restores focus when the dialog unmounts.
+    // A child shares its parent's dialog. Wait until the parent frame is visible.
+    const closedChild = lastVisibleStack.current[stack.length];
+    lastVisibleStack.current = stack;
+    focusOpener(closedChild);
+  }, [stack]);
 
   return (
     <OverlayContext.Provider value={{ open, close }}>
       {children}
       <Dialog open={stack.length > 0} onOpenChange={(open) => !open && close()}>
         <DialogContent
+          onCloseAutoFocus={(event) => {
+            const [root] = lastVisibleStack.current;
+            lastVisibleStack.current = [];
+            focusOpener(root, event);
+          }}
           className={
             top?.wide
               ? // Fullscreen on a phone; near-fullscreen on anything bigger.
