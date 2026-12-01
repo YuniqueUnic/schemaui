@@ -2,7 +2,10 @@ use std::path::PathBuf;
 
 use schemaui::{DocumentFormat, OutputDestination, OutputOptions};
 
-use crate::cli::CommonArgs;
+use crate::{
+    cli::CommonArgs,
+    records::{RecordEntry, RecordSpec, timestamp},
+};
 
 use super::diagnostics::DiagnosticCollector;
 use super::format::{ExtensionFormat, probe_format_from_extension};
@@ -11,9 +14,11 @@ pub fn build_output_options(
     args: &CommonArgs,
     config_hint: Option<DocumentFormat>,
     schema_hint: Option<DocumentFormat>,
+    schema_format: DocumentFormat,
     diagnostics: &mut DiagnosticCollector,
-) -> (Option<OutputOptions>, Vec<PathBuf>) {
+) -> (Option<OutputOptions>, Vec<RecordEntry>) {
     let mut destinations = Vec::new();
+    let mut record_specs = Vec::new();
     let explicit_outputs = !args.outputs.is_empty();
 
     for raw in &args.outputs {
@@ -21,10 +26,11 @@ pub fn build_output_options(
             diagnostics.push_output("output destination cannot be empty");
             continue;
         }
-        if raw == "-" {
-            destinations.push(OutputDestination::Stdout);
-        } else {
-            destinations.push(OutputDestination::file(raw));
+        match RecordSpec::parse(raw) {
+            Ok(Some(record)) => record_specs.push((destinations.len(), record)),
+            Ok(None) if raw == "-" => destinations.push(OutputDestination::Stdout),
+            Ok(None) => destinations.push(OutputDestination::file(raw)),
+            Err(error) => diagnostics.push_output(error.to_string()),
         }
     }
 
@@ -36,11 +42,11 @@ pub fn build_output_options(
         }
     }
 
-    if destinations.is_empty() {
+    if destinations.is_empty() && record_specs.is_empty() {
         return (None, Vec::new());
     }
 
-    let file_paths: Vec<PathBuf> = destinations
+    let mut file_paths: Vec<PathBuf> = destinations
         .iter()
         .filter_map(|dest| match dest {
             OutputDestination::File(path) => Some(path.clone()),
@@ -58,8 +64,32 @@ pub fn build_output_options(
             .unwrap_or_default()
     };
 
+    let mut records = Vec::new();
+    if !record_specs.is_empty() {
+        match timestamp() {
+            Ok(stamp) => {
+                for (preceding_files_and_stdout, spec) in record_specs {
+                    match spec.entry(&stamp, schema_format, format) {
+                        Ok(entry) if !records.contains(&entry) => {
+                            // Expand the record in its original -o position after choosing the format.
+                            destinations.insert(
+                                preceding_files_and_stdout + records.len(),
+                                OutputDestination::file(&entry.answer),
+                            );
+                            file_paths.extend([entry.schema.clone(), entry.answer.clone()]);
+                            records.push(entry);
+                        }
+                        Ok(_) => {}
+                        Err(error) => diagnostics.push_output(error.to_string()),
+                    }
+                }
+            }
+            Err(error) => diagnostics.push_output(error.to_string()),
+        }
+    }
+    ensure_output_paths_available(&file_paths, args.force, diagnostics);
     if diagnostics.len() > start {
-        return (None, file_paths);
+        return (None, records);
     }
 
     let options = OutputOptions {
@@ -68,10 +98,10 @@ pub fn build_output_options(
         format,
     };
 
-    (Some(options), file_paths)
+    (Some(options), records)
 }
 
-pub fn ensure_output_paths_available(
+fn ensure_output_paths_available(
     paths: &[PathBuf],
     force: bool,
     diagnostics: &mut DiagnosticCollector,

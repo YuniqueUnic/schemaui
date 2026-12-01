@@ -20,67 +20,7 @@ use serde_json::Value;
 
 use crate::precompile::value_digest;
 
-/// The per-user directory a draft belongs in.
-///
-/// Split out from the environment lookup so the platform rule is a pure
-/// function: a build on one OS can still test what the other two resolve to,
-/// which is the only way this stays correct on platforms nobody runs the suite
-/// on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StateDirLayout {
-    /// `%LOCALAPPDATA%\schemaui`
-    Windows,
-    /// `$HOME/Library/Application Support/schemaui`
-    MacOs,
-    /// `$XDG_STATE_HOME/schemaui`, falling back to `$HOME/.local/state/schemaui`
-    Xdg,
-}
-
-impl StateDirLayout {
-    /// The layout this build targets.
-    pub(crate) fn current() -> Self {
-        if cfg!(windows) {
-            Self::Windows
-        } else if cfg!(target_os = "macos") {
-            Self::MacOs
-        } else {
-            Self::Xdg
-        }
-    }
-}
-
-/// Resolve the state directory from directory hints, without touching the
-/// environment. `None` means the platform gave us nothing to work with, which
-/// is a reason to run without drafts rather than to fail.
-pub(crate) fn state_dir_in(
-    layout: StateDirLayout,
-    home: Option<&Path>,
-    xdg_state: Option<&Path>,
-    local_app_data: Option<&Path>,
-) -> Option<PathBuf> {
-    let base = match layout {
-        StateDirLayout::Windows => local_app_data?.to_path_buf(),
-        StateDirLayout::MacOs => home?.join("Library").join("Application Support"),
-        StateDirLayout::Xdg => match xdg_state {
-            Some(state) => state.to_path_buf(),
-            None => home?.join(".local").join("state"),
-        },
-    };
-    Some(base.join("schemaui"))
-}
-
-/// Where drafts live on this machine.
-pub fn state_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let xdg_state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from);
-    let local_app_data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    state_dir_in(
-        StateDirLayout::current(),
-        home.as_deref(),
-        xdg_state.as_deref(),
-        local_app_data.as_deref(),
-    )
-}
+pub use crate::dirs::state_dir;
 
 /// One form's draft file, and the three things anyone does with it.
 #[derive(Debug, Clone, PartialEq, Eq)]

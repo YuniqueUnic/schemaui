@@ -27,18 +27,60 @@ pub fn deadline_from_seconds(seconds: Option<u64>) -> Option<Duration> {
         .map(Duration::from_secs)
 }
 
+/// Configure the frontend and publish its completed value to the session destinations.
+pub(crate) fn run(
+    session: super::SessionBundle,
+    frontend: schemaui::FrontendOptions,
+    timeout: Option<u64>,
+) -> Result<()> {
+    let super::SessionBundle {
+        schema,
+        defaults,
+        title,
+        description,
+        output,
+        archive,
+        draft,
+    } = session;
+    let mut ui = match defaults {
+        Some(data) => schemaui::SchemaUI::new(data).with_schema(schema),
+        None => schemaui::SchemaUI::from_schema(schema),
+    };
+    if let Some(title) = title {
+        ui = ui.with_title(title);
+    }
+    if let Some(description) = description {
+        ui = ui.with_description(description);
+    }
+    if let Some(deadline) = deadline_from_seconds(timeout) {
+        ui = ui.with_timeout(deadline);
+    }
+    if let Some(draft) = draft {
+        ui = ui.with_draft(draft);
+    }
+    finish(ui.run(frontend)?, output, archive)
+}
+
 /// Apply a finished session to the process: write the value, or exit.
 ///
 /// A timed-out session writes nothing on purpose. The user was warned by the
 /// countdown; persisting a half-filled form would hand the caller a file that
 /// looks like a real answer.
-pub fn finish(outcome: SessionOutcome, output: Option<OutputOptions>) -> Result<()> {
+fn finish(
+    outcome: SessionOutcome,
+    output: Option<OutputOptions>,
+    archive: Option<crate::records::RecordArchive>,
+) -> Result<()> {
     match outcome {
         SessionOutcome::Completed(value) => {
-            if let Some(options) = output {
-                options.write(&value)?;
+            let Some(options) = output else {
+                return Ok(());
+            };
+            let write_outputs = || options.write(&value);
+            match archive {
+                Some(archive) => archive.with_schemas(write_outputs),
+                None => write_outputs(),
             }
-            Ok(())
         }
         SessionOutcome::TimedOut => {
             eprintln!("schemaui: session timed out; no output was written");

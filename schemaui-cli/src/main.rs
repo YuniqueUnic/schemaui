@@ -4,11 +4,9 @@ use anyhow::Result;
 #[cfg(not(feature = "tui"))]
 use clap::CommandFactory;
 
-use schemaui_cli::cli::Cli;
-#[cfg(any(feature = "completion", feature = "tui", feature = "web"))]
-use schemaui_cli::cli::Commands;
 #[cfg(feature = "tui")]
 use schemaui_cli::cli::TuiSnapshotCommand;
+use schemaui_cli::cli::{Cli, Commands};
 #[cfg(feature = "completion")]
 use schemaui_cli::completion;
 #[cfg(feature = "tui")]
@@ -25,6 +23,13 @@ fn main() -> Result<()> {
     let _ = &common;
 
     match command {
+        Some(Commands::RecordDir) => {
+            if let Err(error) = schemaui_cli::print_record_dir() {
+                eprintln!("schemaui: {error:#}");
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         #[cfg(feature = "completion")]
         Some(Commands::Completion(args)) => completion::run_cli(args),
         #[cfg(feature = "tui")]

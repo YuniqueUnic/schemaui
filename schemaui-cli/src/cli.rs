@@ -25,6 +25,8 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug, Clone, PartialEq, Eq)]
 pub enum Commands {
+    /// Print the absolute directory for this workspace's records
+    RecordDir,
     #[cfg(feature = "completion")]
     #[command(about = "Generate shell completion scripts for the schemaui CLI")]
     Completion(CompletionCommand),
@@ -167,7 +169,7 @@ pub struct CommonArgs {
     #[arg(
         short = 's',
         long = "schema",
-        help = "schema spec: local path, file/HTTP URL, inline payload, or \"-\" for stdin",
+        help = "schema spec: record:<topic>, local path, file/HTTP URL, inline payload, or \"-\" for stdin",
         allow_hyphen_values = true
     )]
     pub schema: Option<String>,
@@ -175,7 +177,7 @@ pub struct CommonArgs {
         short = 'c',
         long = "config",
         visible_alias = "data",
-        help = "config spec: local path, file/HTTP URL, inline payload, or \"-\" for stdin",
+        help = "config spec: record:<topic>, local path, file/HTTP URL, inline payload, or \"-\" for stdin",
         allow_hyphen_values = true
     )]
     pub config: Option<String>,
@@ -195,10 +197,9 @@ pub struct CommonArgs {
         short = 'o',
         long = "output",
         value_name = "DEST",
-        help = "output destinations (\"-\" writes to stdout). Repeat the flag to add more",
+        help = "output destinations: record:<topic>, a file, or \"-\" for stdout. Repeat the flag to add more",
         action = ArgAction::Append,
-        num_args = 1..,
-        allow_hyphen_values = true
+        num_args = 1..
     )]
     pub outputs: Vec<String>,
     #[arg(

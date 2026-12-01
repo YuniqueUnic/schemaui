@@ -15,11 +15,10 @@ use serde_json::Value;
 use ureq::Agent;
 use url::Url;
 
-use super::diagnostics::DiagnosticCollector;
-
 #[derive(Debug, Clone)]
 pub(crate) enum DocumentOrigin {
     File(PathBuf),
+    RecordedAnswer,
     #[cfg(feature = "remote-schema")]
     Url(Url),
     Inline,
@@ -38,27 +37,29 @@ pub(crate) struct LoadedDocument {
 #[derive(Debug)]
 pub(crate) struct ResolvedSessionInputs {
     pub schema: Value,
+    pub schema_format: DocumentFormat,
     pub defaults: Option<Value>,
 }
 
-pub(crate) fn load_optional_document(
-    spec: Option<&str>,
+pub(crate) fn load_record_document(
+    path: PathBuf,
     format: DocumentFormat,
-    label: &str,
-    skip: bool,
-    diagnostics: &mut DiagnosticCollector,
-) -> Option<LoadedDocument> {
-    if skip {
-        return None;
-    }
-    let spec = spec?;
-    match load_document(spec, format, label) {
-        Ok(document) => Some(document),
-        Err(err) => {
-            diagnostics.push_input(label, err.to_string());
-            None
-        }
-    }
+    role: crate::records::Role,
+) -> Result<LoadedDocument> {
+    let raw = fs::read_to_string(&path)
+        .with_context(|| format!("cannot read record {}", path.display()))?;
+    let value = parse_document_str(&raw, format)
+        .with_context(|| format!("invalid {format} record {}", path.display()))?;
+    Ok(LoadedDocument {
+        value,
+        #[cfg(any(feature = "yaml", feature = "toml"))]
+        raw,
+        format,
+        origin: match role {
+            crate::records::Role::Schema => DocumentOrigin::File(path),
+            crate::records::Role::Answer => DocumentOrigin::RecordedAnswer,
+        },
+    })
 }
 
 pub(crate) fn load_document(
@@ -68,7 +69,7 @@ pub(crate) fn load_document(
 ) -> Result<LoadedDocument> {
     if spec == "-" {
         let raw = read_stdin()?;
-        let value = parse_contents(&raw, format, label)?;
+        let (value, format) = parse_contents(&raw, format, label)?;
         return Ok(LoadedDocument {
             value,
             #[cfg(any(feature = "yaml", feature = "toml"))]
@@ -85,7 +86,7 @@ pub(crate) fn load_document(
     let path = PathBuf::from(spec);
     match fs::read_to_string(&path) {
         Ok(raw) => {
-            let value = parse_contents(&raw, format, label)?;
+            let (value, format) = parse_contents(&raw, format, label)?;
             Ok(LoadedDocument {
                 value,
                 #[cfg(any(feature = "yaml", feature = "toml"))]
@@ -97,7 +98,7 @@ pub(crate) fn load_document(
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             if should_treat_missing_path_as_inline_payload(spec) {
                 let inline_label = format!("inline {label}");
-                let value = parse_contents(spec, format, &inline_label)?;
+                let (value, format) = parse_contents(spec, format, &inline_label)?;
                 Ok(LoadedDocument {
                     value,
                     #[cfg(any(feature = "yaml", feature = "toml"))]
@@ -119,36 +120,40 @@ pub(crate) fn resolve_session_inputs(
     explicit_schema: Option<LoadedDocument>,
     config: Option<LoadedDocument>,
 ) -> Result<ResolvedSessionInputs> {
-    let explicit_schema = explicit_schema.map(|document| document.value);
-
     if explicit_schema.is_none()
         && let Some(config) = config.as_ref()
+        && !matches!(config.origin, DocumentOrigin::RecordedAnswer)
         && looks_like_json_schema(&config.value)
     {
         eprintln!("detected JSON Schema provided via --config; treating it as the active schema");
         return Ok(ResolvedSessionInputs {
             schema: config.value.clone(),
+            schema_format: config.format,
             defaults: None,
         });
     }
 
     let config = config.map(PreparedConfig::from_loaded).transpose()?;
 
-    let schema = if let Some(schema) = explicit_schema {
-        schema
+    let (schema, schema_format) = if let Some(schema) = explicit_schema {
+        (schema.value, schema.format)
     } else if let Some(reference) = config
         .as_ref()
         .and_then(|config| config.declared_schema.as_deref())
     {
         load_schema_reference(reference, config.as_ref().map(|config| &config.origin))?
     } else if let Some(config) = config.as_ref() {
-        schema_from_data_value(&config.value)
+        (
+            schema_from_data_value(&config.value),
+            DocumentFormat::default(),
+        )
     } else {
         return Err(anyhow!("provide at least --schema or --config"));
     };
 
     Ok(ResolvedSessionInputs {
         schema,
+        schema_format,
         defaults: config.map(|config| config.value),
     })
 }
@@ -162,7 +167,10 @@ struct PreparedConfig {
 
 impl PreparedConfig {
     fn from_loaded(document: LoadedDocument) -> Result<Self> {
-        let declared_schema = detect_declared_schema(&document);
+        let declared_schema = match document.origin {
+            DocumentOrigin::RecordedAnswer => None,
+            _ => detect_declared_schema(&document),
+        };
         let value = match document.format {
             #[cfg(feature = "json")]
             DocumentFormat::Json if declared_schema.is_some() => {
@@ -179,7 +187,10 @@ impl PreparedConfig {
     }
 }
 
-fn load_schema_reference(reference: &str, base: Option<&DocumentOrigin>) -> Result<Value> {
+fn load_schema_reference(
+    reference: &str,
+    base: Option<&DocumentOrigin>,
+) -> Result<(Value, DocumentFormat)> {
     let location = resolve_schema_reference(reference, base)?;
     let format = format_for_reference_location(&location)?;
     match location {
@@ -190,7 +201,7 @@ fn load_schema_reference(reference: &str, base: Option<&DocumentOrigin>) -> Resu
         }
         ReferenceLocation::Url(url) => {
             let document = load_document_from_url(url, format, "schema")?;
-            Ok(document.value)
+            Ok((document.value, document.format))
         }
     }
 }
@@ -235,7 +246,8 @@ fn resolve_schema_reference(
                 Ok(ReferenceLocation::Url(joined))
             }
         }
-        Some(DocumentOrigin::Inline) | Some(DocumentOrigin::Stdin) | None => {
+        Some(DocumentOrigin::Inline | DocumentOrigin::Stdin | DocumentOrigin::RecordedAnswer)
+        | None => {
             let cwd = env::current_dir().context("failed to resolve current working directory")?;
             Ok(ReferenceLocation::File(cwd.join(reference_path)))
         }
@@ -368,7 +380,7 @@ fn load_document_from_url(url: Url, format: DocumentFormat, label: &str) -> Resu
                 .map_err(|_| anyhow!("invalid file:// URL for {label}: {url}"))?;
             let raw = fs::read_to_string(&path)
                 .with_context(|| format!("failed to read {label} file {}", path.display()))?;
-            let value = parse_contents(&raw, format, label)?;
+            let (value, format) = parse_contents(&raw, format, label)?;
             Ok(LoadedDocument {
                 value,
                 #[cfg(any(feature = "yaml", feature = "toml"))]
@@ -401,7 +413,7 @@ fn load_document_from_url(url: Url, format: DocumentFormat, label: &str) -> Resu
                 .body_mut()
                 .read_to_string()
                 .with_context(|| format!("failed to read {label} response body from {url}"))?;
-            let value = parse_contents(&raw, format, label)?;
+            let (value, format) = parse_contents(&raw, format, label)?;
             Ok(LoadedDocument {
                 value,
                 #[cfg(any(feature = "yaml", feature = "toml"))]
@@ -470,16 +482,20 @@ fn read_stdin() -> Result<String> {
     Ok(buffer)
 }
 
-fn parse_contents(contents: &str, format: DocumentFormat, label: &str) -> Result<Value> {
+fn parse_contents(
+    contents: &str,
+    format: DocumentFormat,
+    label: &str,
+) -> Result<(Value, DocumentFormat)> {
     match parse_document_str(contents, format) {
-        Ok(value) => Ok(value),
+        Ok(value) => Ok((value, format)),
         Err(primary) => {
             for candidate in DocumentFormat::available_formats() {
                 if candidate == format {
                     continue;
                 }
                 if let Ok(value) = parse_document_str(contents, candidate) {
-                    return Ok(value);
+                    return Ok((value, candidate));
                 }
             }
             Err(anyhow!(

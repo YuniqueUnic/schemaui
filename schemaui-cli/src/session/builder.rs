@@ -6,57 +6,51 @@ use crate::cli::CommonArgs;
 
 use super::bundle::SessionBundle;
 use super::diagnostics::DiagnosticCollector;
-use super::format::resolve_format_hint;
-use super::output::{build_output_options, ensure_output_paths_available};
-use super::schema_source::{load_optional_document, resolve_session_inputs};
+use super::inputs::load_inputs;
+use super::output::build_output_options;
+use super::schema_source::resolve_session_inputs;
+#[cfg(any(feature = "web", feature = "tui"))]
+use crate::records::RecordArchive;
 
 pub fn prepare_session(args: &CommonArgs) -> Result<SessionBundle> {
     let mut diagnostics = DiagnosticCollector::default();
 
-    let schema_spec = args.schema.as_deref();
-    let config_spec = args.config.as_deref();
-    let schema_stdin = schema_spec == Some("-");
-    let config_stdin = config_spec == Some("-");
-    if schema_stdin && config_stdin {
-        diagnostics.push_input(
-            "schema/config",
-            "cannot read schema and config from stdin simultaneously; provide inline content or files",
-        );
-    }
-
-    let schema_hint = resolve_format_hint(schema_spec, "schema", &mut diagnostics);
-    let config_hint = resolve_format_hint(config_spec, "config", &mut diagnostics);
-
-    let schema_document = load_optional_document(
-        schema_spec,
-        schema_hint.hint.format,
-        "schema",
-        schema_hint.blocked || (schema_stdin && config_stdin),
-        &mut diagnostics,
-    );
-    let config_document = load_optional_document(
-        config_spec,
-        config_hint.hint.format,
-        "config",
-        config_hint.blocked || (schema_stdin && config_stdin),
-        &mut diagnostics,
-    );
-
-    let (output_settings, output_paths) = build_output_options(
+    let (schema, config) = load_inputs(args, &mut diagnostics);
+    let resolved = if schema.document.is_some() || config.document.is_some() {
+        match resolve_session_inputs(schema.document, config.document) {
+            Ok(inputs) => Some(inputs),
+            Err(error) => {
+                diagnostics.push_input("schema/config", error.to_string());
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let (output_settings, records) = build_output_options(
         args,
-        config_hint.hint.extension_value(),
-        schema_hint.hint.extension_value(),
+        config.format_hint,
+        schema.format_hint,
+        resolved
+            .as_ref()
+            .map(|inputs| inputs.schema_format)
+            .unwrap_or_default(),
         &mut diagnostics,
     );
-    ensure_output_paths_available(&output_paths, args.force, &mut diagnostics);
-
     diagnostics.into_result()?;
-
-    if schema_document.is_none() && config_document.is_none() {
-        return Err(anyhow!("provide at least --schema or --config"));
-    }
-    let resolved = resolve_session_inputs(schema_document, config_document)?;
-
+    let resolved = resolved.ok_or_else(|| anyhow!("provide at least --schema or --config"))?;
+    #[cfg(not(any(feature = "web", feature = "tui")))]
+    anyhow::ensure!(
+        records.is_empty(),
+        "record output requires a Web or TUI session"
+    );
+    #[cfg(any(feature = "web", feature = "tui"))]
+    let archive = RecordArchive::prepare(
+        records,
+        &resolved.schema,
+        resolved.schema_format,
+        args.force,
+    )?;
     let draft = resolve_draft(args, &resolved.schema);
 
     Ok(SessionBundle {
@@ -65,6 +59,8 @@ pub fn prepare_session(args: &CommonArgs) -> Result<SessionBundle> {
         title: args.title.clone(),
         description: args.description.clone(),
         output: output_settings,
+        #[cfg(any(feature = "web", feature = "tui"))]
+        archive,
         draft,
     })
 }
