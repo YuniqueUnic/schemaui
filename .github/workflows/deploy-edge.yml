@@ -41,9 +41,7 @@ jobs:
 
       - name: Build the wasm package
         working-directory: schemaui-wasm
-        run: |
-          RUSTFLAGS='--cfg getrandom_backend="wasm_js"' \
-            wasm-pack build --target web --out-dir pkg --scope schemaui
+        run: wasm-pack build --target web --out-dir pkg --scope schemaui
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -54,11 +52,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          # wrangler 4 requires >=22 (`engines.node` in its package.json);
-          # on 20 it refuses to run before `wrangler deploy` gets anywhere
-          # near CLOUDFLARE_API_TOKEN, masking the "missing secrets" failure
-          # this workflow's own comment says is the intended one.
-          node-version: "22"
+          node-version: "26"
           cache: "pnpm"
           cache-dependency-path: edge/pnpm-lock.yaml
 
