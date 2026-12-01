@@ -20,7 +20,8 @@
 
 #### feature-matrix.sh
 
-运行 Rust feature matrix 编译测试的脚本。
+检查 `schemaui` 和 `schemaui-cli` 的 Cargo feature 组合，用例见
+[pytest 编译矩阵](../tests/e2e/tests/test_features_matrix.py)。
 
 ```bash
 ./scripts/feature-matrix.sh smoke

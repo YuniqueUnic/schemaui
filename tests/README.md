@@ -1,187 +1,49 @@
-# SchemaUI 测试套件
+# SchemaUI 测试
 
-本目录包含 SchemaUI 项目的所有测试相关文件，包括端到端测试、Web UI
-测试和测试数据。
-
-## 📁 目录结构
-
-```
-tests/
-├── e2e/                          # 端到端测试
-│   └── e2e-test-suite.js       # Puppeteer E2E 测试套件
-├── web-ui/                       # Web UI 专用测试
-│   ├── web-ui-automated-tests.js # 自动化UI测试脚本
-│   └── automated-ui-tests.html   # 浏览器内测试界面
-├── schemas/                      # 测试用 Schema 文件
-│   └── test-comprehensive.schema.json
-├── test-package.json            # 测试依赖配置
-└── README.md                    # 本文档
-```
-
-## 🚀 快速开始
-
-### 安装依赖
+以下命令从仓库根目录运行。首次检出后，先初始化 Rust 工作区使用的渲染器子模块。
 
 ```bash
-cd tests
-npm install --package-lock=false --prefix .
+git submodule update --init -- vendor/mermaid-rs-renderer
 ```
 
-### 运行测试
+## Rust 集成测试
 
-#### 1. 端到端测试 (E2E)
+`tests/ui_ast_regressions.rs` 检查 JSON Schema
+到表单节点的转换，覆盖数字枚举、递归和嵌套数组、条件显示及多行文本。库测试使用
+`tests/schemas/` 中的样例检查引用、默认值和布局。
 
 ```bash
-# 在可视化模式下运行
-npm run test:e2e --prefix tests
-
-# 在无头模式下运行（CI/CD）
-npm run test:e2e:headless --prefix tests
+cargo test --test ui_ast_regressions --locked
+cargo test --workspace -F full --locked
 ```
 
-#### 2. 富内容 E2E 测试（Mermaid/SVG/Markdown）
+## Cargo feature 组合
 
-自起服务器（`examples/rich-content.schema.json`，临时端口，无需手动启动），
-真实浏览器驱动，覆盖：会话资产与 capability、选项配图与标签覆盖、悬停放大
-（viewport-aware）、全屏查看器（复制/下载/Esc 关闭）、Mermaid 编辑器实时预
-览与解析错误、主题切换图变体：
+`tests/e2e/tests/test_features_matrix.py` 检查库和 CLI 的 Cargo feature
+组合。`smoke` 编译常用组合，并检查缺少数据格式时的编译错误。`exhaustive`
+还会遍历全部有效组合。脚本优先使用 `uv`，也支持已安装 pytest 的 Python 3。
 
 ```bash
-# 可视化模式
-npm run test:rich-content --prefix tests
-
-# 无头模式（CI/CD）
-npm run test:rich-content:headless --prefix tests
+./scripts/feature-matrix.sh smoke
+./scripts/feature-matrix.sh exhaustive
 ```
 
-> 浏览器优先使用系统安装的 Google Chrome（`channel: "chrome"`）；不可用时 回退
-> puppeteer 自带 Chromium。首次运行需
-> `npm install --no-save --prefix tests puppeteer chalk`。
+## WinGet 打包
 
-#### 3. Web UI 测试
-
-##### 方法一：使用自动化脚本
+`tests/packaging/test_winget.py` 检查按发布标签重建清单，以及重试向 WinGet
+社区仓库提交清单的流程。测试使用临时目录和模拟的发布数据，可用 Python
+标准库运行。
 
 ```bash
-npm run test:web-ui --prefix tests
+python3 -m unittest discover -s tests/packaging
 ```
 
-##### 方法二：使用浏览器界面
+## Web 组件测试
 
-1. 启动 SchemaUI Web 服务器：
+Web 组件和会话操作的 Vitest 测试位于 `web/ui/src/`，Node.js 版本与 CI 的
+`setup-node` 一致。
 
 ```bash
-./target/debug/schemaui web -s examples/complex.schema.json --port 5175
+pnpm --dir web/ui install --frozen-lockfile
+pnpm --dir web/ui test
 ```
-
-2. 在浏览器中打开测试界面：
-
-```bash
-open tests/web-ui/automated-ui-tests.html
-```
-
-3. 点击界面中的测试按钮执行相应测试
-
-## 📋 测试覆盖范围
-
-### E2E 测试
-
-- ✅ 数字输入字段（简单和复杂类型）
-- ✅ OneOf/AnyOf 变体切换
-- ✅ 数组 CRUD 操作
-- ✅ 富内容：选项配图/悬停放大/全屏查看器/Mermaid
-  编辑器/主题切换（`rich-content-e2e.js`）
-- ✅ 深层嵌套结构
-- ✅ 表单验证
-
-### Web UI 测试
-
-- ✅ 数字输入更新验证
-- ✅ 文本输入处理
-- ✅ 变体选择器功能
-- ✅ JSON 输出验证
-- ✅ UI 状态同步
-
-## 🐛 已知问题和修复
-
-### 数字输入问题
-
-**问题**：在 oneOf/anyOf 对象内的数字字段无法正确更新 JSON 值。
-
-**状态**：✅ 已修复
-
-**测试路径**：`/e/e1/e2/e3/e4/logic`
-
-**相关文档**：参见 `docs/fixes/FINAL_FIX_SUMMARY.md`
-
-## 🔧 测试配置
-
-### Puppeteer 配置
-
-测试使用 Puppeteer 进行浏览器自动化。默认配置：
-
-- 浏览器：Chromium
-- 模式：可视化（可通过环境变量切换）
-- 超时：30 秒
-
-### 测试数据
-
-测试使用 `schemas/test-comprehensive.schema.json` 作为主要测试数据，包含：
-
-- 复杂嵌套结构
-- OneOf/AnyOf 组合
-- 各种数据类型
-- 边界情况
-
-## 📝 添加新测试
-
-### 添加 E2E 测试
-
-在 `e2e/e2e-test-suite.js` 中添加新的测试用例：
-
-```javascript
-const newTestCase = {
-  name: "测试名称",
-  path: "/path/to/field",
-  variant: "variant-name", // 可选
-  field: "fieldName",
-  value: expectedValue,
-};
-
-// 添加到相应的测试数组中
-numberInputTests.push(newTestCase);
-```
-
-### 添加 Web UI 测试
-
-在 `web-ui/web-ui-automated-tests.js` 中添加新的测试方法：
-
-```javascript
-async testNewFeature() {
-  // 测试逻辑
-  return {
-    success: true/false,
-    details: {}
-  };
-}
-```
-
-## 🤝 贡献指南
-
-1. 所有新功能必须包含相应的测试
-2. 修复 Bug 时必须添加回归测试
-3. 测试必须能在 CI 环境中运行
-4. 保持测试的独立性和可重复性
-
-## 📚 相关文档
-
-- [项目主文档](../README.md)
-- [修复报告](../docs/fixes/)
-- [API 文档](../docs/en/)
-
-## 🏷️ 版本历史
-
-- v1.0.0 - 初始测试套件
-  - 基础 E2E 测试
-  - Web UI 自动化测试
-  - 数字输入问题修复验证
