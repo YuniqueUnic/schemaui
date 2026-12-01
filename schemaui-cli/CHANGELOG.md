@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [0.10.1](https://github.com/YuniqueUnic/schemaui/compare/schemaui-cli-v0.10.0...schemaui-cli-v0.10.1) - 2026-12-01
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### Other
+
+- updated the following local packages: schemaui
+
+
+
+
 ## [0.10.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-cli-v0.9.4...schemaui-cli-v0.10.0) - 2026-12-01
 
 
