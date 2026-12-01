@@ -124,7 +124,7 @@ export function createWasmTransport(
       } catch (err) {
         return {
           error: {
-            message: typeof err === "string" ? err : err instanceof Error ? err.message : String(err),
+            message: err instanceof Error ? err.message : String(err),
           },
         };
       }

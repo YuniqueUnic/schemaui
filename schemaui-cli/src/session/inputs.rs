@@ -59,7 +59,7 @@ pub(crate) fn load_inputs(
                 format_hint: hint.hint.extension_value(),
             },
             Err(error) => {
-                diagnostics.push_input(label, error.to_string());
+                diagnostics.push_input(label, format!("{error:#}"));
                 Input {
                     document: None,
                     format_hint: hint.hint.extension_value(),

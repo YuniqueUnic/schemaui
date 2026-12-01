@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use schemaui::{
-    DocumentFormat, DocumentFormatProbe, looks_like_json_schema, parse_document_str,
-    schema_from_data_value,
+    DocumentFormat, DocumentFormatProbe, looks_like_json_schema, parse_document_any,
+    parse_document_str, schema_from_data_value,
 };
 use serde_json::Value;
 #[cfg(feature = "remote-schema")]
@@ -487,23 +487,7 @@ fn parse_contents(
     format: DocumentFormat,
     label: &str,
 ) -> Result<(Value, DocumentFormat)> {
-    match parse_document_str(contents, format) {
-        Ok(value) => Ok((value, format)),
-        Err(primary) => {
-            for candidate in DocumentFormat::available_formats() {
-                if candidate == format {
-                    continue;
-                }
-                if let Ok(value) = parse_document_str(contents, candidate) {
-                    return Ok((value, candidate));
-                }
-            }
-            Err(anyhow!(
-                "failed to parse {label}: tried {} (first error: {primary})",
-                DocumentFormat::format_list()
-            ))
-        }
-    }
+    parse_document_any(contents, format).with_context(|| format!("failed to parse {label}"))
 }
 
 fn reference_location_label(location: &ReferenceLocation) -> String {

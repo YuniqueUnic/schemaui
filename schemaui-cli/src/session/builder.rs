@@ -20,7 +20,7 @@ pub fn prepare_session(args: &CommonArgs) -> Result<SessionBundle> {
         match resolve_session_inputs(schema.document, config.document) {
             Ok(inputs) => Some(inputs),
             Err(error) => {
-                diagnostics.push_input("schema/config", error.to_string());
+                diagnostics.push_input("schema/config", format!("{error:#}"));
                 None
             }
         }
