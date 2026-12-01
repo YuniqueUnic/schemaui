@@ -82,10 +82,20 @@ commit_parsers = [
   { message = "^.*", group = "<!-- 7 -->Other" },
 ]
 
+# GitHub's "Latest" release is what `releases/latest/download/<asset>` serves,
+# and a2ui-ask's installer falls back to that link when the API is rate-limited.
+# Only the CLI release carries binaries, so the library and wasm releases must
+# never take "Latest" from it, even when they are published after it in the same
+# run (0.18.0 / 0.11.0 / wasm 0.3.1 left wasm as Latest).
 [[package]]
 name = "schemaui"
 changelog_path = "CHANGELOG.md"
+git_release_latest = false
 
 [[package]]
 name = "schemaui-cli"
 changelog_path = "schemaui-cli/CHANGELOG.md"
+
+[[package]]
+name = "schemaui-wasm"
+git_release_latest = false
