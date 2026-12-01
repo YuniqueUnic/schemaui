@@ -37,7 +37,10 @@ pub use precompile::TuiArtifacts;
 pub use precompile::UiArtifactBundle;
 #[cfg(feature = "tui")]
 pub use tui::{
-    app::options::UiOptions,
+    app::{
+        commands::{CommandOutcome, JsonPointer},
+        options::UiOptions,
+    },
     model::FormSchema,
     session::TuiFrontend,
     state::LayoutNavModel,
@@ -57,11 +60,11 @@ pub mod prelude {
     #[cfg(feature = "tui")]
     pub use super::TuiFrontend;
     #[cfg(feature = "tui")]
-    pub use super::UiOptions;
-    #[cfg(feature = "tui")]
     pub use super::draw;
     #[cfg(feature = "tui")]
     pub use super::tui::view::{CompositeOverlay, PopupRender, UiContext};
+    #[cfg(feature = "tui")]
+    pub use super::{CommandOutcome, JsonPointer, UiOptions};
 
     #[cfg(feature = "web")]
     pub use super::ServeOptions;

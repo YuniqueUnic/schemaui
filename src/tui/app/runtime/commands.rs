@@ -4,108 +4,19 @@ use anyhow::Result;
 use crossterm::event::{KeyEvent, KeyEventKind};
 use serde_json::Value;
 
-use crate::tui::app::input::{AppCommand, CommandDispatch, KeyAction};
+use crate::tui::app::commands::Command;
 use crate::tui::app::validation::{ValidationOutcome, validate_form};
 use crate::tui::state::{FormCommand, FormEngine};
 
-use super::{App, CompositeEditorOverlay, Modal, PopupOwner};
+use super::{App, CompositeEditorOverlay, KeymapContext, Modal};
 
 impl App {
-    fn dispatch_form_command(&mut self, command: FormCommand) {
+    pub(super) fn dispatch_form_command(&mut self, command: FormCommand) {
         let mut engine = FormEngine::new(&mut self.form_state, &self.validator);
         if let Err(message) = engine.dispatch(command) {
             self.status.set_raw(&message);
         }
         self.validation_errors = self.form_state.error_count();
-    }
-
-    fn handle_app_command(&mut self, command: AppCommand) -> bool {
-        match command {
-            AppCommand::Save => {
-                if self.overlay_depth() > 0 {
-                    let _ = self.save_active_overlay();
-                } else {
-                    self.on_save();
-                }
-            }
-            AppCommand::Quit => {
-                if self.overlay_depth() > 0 {
-                    self.request_overlay_exit();
-                    return true;
-                }
-                self.on_exit();
-            }
-            AppCommand::ResetStatus => {
-                self.status.ready();
-            }
-            AppCommand::ViewContent => {
-                self.open_content_viewer();
-                return true;
-            }
-            AppCommand::ShowHelp => {
-                self.toggle_help_overlay();
-                return true;
-            }
-            AppCommand::TogglePopup => {
-                if self.try_open_popup(PopupOwner::Root) {
-                    return true;
-                }
-            }
-            AppCommand::EditComposite => {
-                self.try_open_composite_editor();
-            }
-            AppCommand::ListAddEntry => {
-                if self.handle_list_add_entry() {
-                    return true;
-                }
-            }
-            AppCommand::ListRemoveEntry => {
-                if self.handle_list_remove_entry() {
-                    return true;
-                }
-            }
-            AppCommand::ListMove(delta) => {
-                if self.handle_list_move_entry(delta) {
-                    return true;
-                }
-            }
-            AppCommand::ListSelect(delta) => {
-                if self.handle_list_select_entry(delta) {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
-    fn handle_field_input(&mut self, event: &KeyEvent) {
-        if let Some(field) = self.form_state.focused_field_mut()
-            && field.handle_key(event)
-        {
-            let pointer = field.schema.pointer.clone();
-            self.status.editing(&field.schema.display_label());
-            if self.options.auto_validate {
-                self.dispatch_form_command(FormCommand::FieldEdited { pointer });
-            }
-        }
-    }
-
-    pub(super) fn handle_paste(&mut self, text: &str) {
-        if !matches!(self.modal, Modal::None) {
-            return;
-        }
-        if self.overlay_depth() > 0 {
-            self.handle_overlay_paste(text);
-        } else if let Some(field) = self.form_state.focused_field_mut()
-            && field.paste(text)
-        {
-            let pointer = field.schema.pointer.clone();
-            self.exit_armed = false;
-            self.status.editing(&field.schema.display_label());
-            if self.options.auto_validate {
-                self.dispatch_form_command(FormCommand::FieldEdited { pointer });
-            }
-        }
     }
 
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Result<()> {
@@ -117,66 +28,34 @@ impl App {
     }
 
     fn dispatch_key(&mut self, key: KeyEvent) -> Result<()> {
-        let action = self.input_router.classify(&key);
-        match action {
-            KeyAction::Leave => {
+        let contexts = match self.modal {
+            Modal::Help { .. } => vec![KeymapContext::Help, KeymapContext::Default],
+            Modal::Content { .. } => vec![KeymapContext::Content, KeymapContext::Default],
+            Modal::Popup(_) => vec![KeymapContext::Popup, KeymapContext::Default],
+            Modal::None => self.current_help_contexts(),
+        };
+        let command = self.keymap_store.command(&key, &contexts).cloned();
+        match command {
+            Some(Command::Leave) => {
                 let dirty = self.form_state.is_dirty()
                     || self.overlay_stack.iter().any(CompositeEditorOverlay::dirty);
                 self.leave_or_confirm(self.options.confirm_exit && dirty);
                 return Ok(());
             }
-            KeyAction::Quit => {}
+            Some(Command::Quit) => {}
             _ => self.exit_armed = false,
         }
-
         match self.modal {
-            Modal::Help { .. } => {
-                self.handle_help_overlay_key(&key);
-                return Ok(());
-            }
-            Modal::Content { .. } => {
-                self.handle_content_viewer_key(&key);
-                return Ok(());
-            }
-            Modal::Popup(_) => {
-                self.handle_popup_key(key);
-                return Ok(());
-            }
-            Modal::None => {}
+            Modal::Help { .. } => self.handle_help_overlay_key(&key),
+            Modal::Content { .. } => self.handle_content_viewer_key(&key),
+            Modal::Popup(_) => self.handle_popup_key(key),
+            Modal::None => self.dispatch_editor_key(key, command, &contexts),
         }
-        if self.overlay_depth() > 0 {
-            self.handle_composite_editor_key(key)?;
-            return Ok(());
-        }
-
-        if self
-            .form_state
-            .focused_field()
-            .is_some_and(|field| field.captures_key(&key))
-        {
-            self.handle_field_input(&key);
-            return Ok(());
-        }
-
-        let dispatch = self.options.keymap.resolve(action);
-        match dispatch {
-            CommandDispatch::Form(command) => self.dispatch_form_command(command),
-            CommandDispatch::App(command) => {
-                if self.handle_app_command(command) {
-                    return Ok(());
-                }
-            }
-            CommandDispatch::Input(event) => {
-                self.handle_field_input(&event);
-            }
-            CommandDispatch::None => {}
-        }
-
         Ok(())
     }
 
     /// A configured draft must be written before this value counts as saved.
-    fn on_save(&mut self) {
+    pub(super) fn on_save(&mut self) {
         let Some(value) = self.run_validation(true) else {
             return;
         };
@@ -189,11 +68,17 @@ impl App {
         }
         self.result = Some(value);
         self.form_state.mark_clean();
-        self.status
-            .set_raw("Configuration saved. Press Ctrl+Q to exit.");
+        let message = self
+            .keymap_store
+            .first_key(&Command::Quit, &[KeymapContext::Default])
+            .map_or_else(
+                || "Configuration saved.".into(),
+                |key| format!("Configuration saved. Press {key} to exit."),
+            );
+        self.status.set_raw(message);
     }
 
-    fn on_exit(&mut self) {
+    pub(super) fn on_exit(&mut self) {
         if let Some(value) = self.run_validation(true) {
             self.result = Some(value);
             self.form_state.mark_clean();

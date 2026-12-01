@@ -147,9 +147,6 @@ impl CompositeEditorOverlay {
     ) {
         self.store
             .set_variant_tabs("Variants", entries, ids, selected);
-        self.store.append_instructions(
-            "Ctrl+←/→ switches variants; Tab focuses variant tabs".to_string(),
-        );
     }
 
     pub(crate) fn instructions(&self) -> &str {
@@ -200,11 +197,11 @@ impl CompositeEditorOverlay {
         self.state.exit_armed()
     }
 
-    pub(super) fn set_exit_armed(&mut self, armed: bool) {
+    pub(in crate::tui::app::runtime) fn set_exit_armed(&mut self, armed: bool) {
         self.state.set_exit_armed(armed);
     }
 
-    pub(super) fn validator_clone(&self) -> Result<Arc<Validator>, String> {
+    pub(in crate::tui::app::runtime) fn validator_clone(&self) -> Result<Arc<Validator>, String> {
         self.state.validator_clone()
     }
 

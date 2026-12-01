@@ -1,248 +1,108 @@
-use crate::{
-    tui::model::{FieldKind, FieldSchema},
-    tui::state::field::components::{
-        BoolComponent, ComponentPalette, EnumComponent, FieldComponent, TextComponent,
-    },
-};
+use crate::{tests::tui::fixtures::build_app, tui::app::App};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::json;
-use std::sync::Arc;
 
-fn integer_schema() -> FieldSchema {
-    FieldSchema {
-        name: "count".to_string(),
-        path: vec!["count".to_string()],
-        pointer: "/count".to_string(),
-        title: "count".to_string(),
-        description: None,
-        kind: FieldKind::Integer,
-        required: false,
-        default: None,
-        presentation: Default::default(),
-        metadata: Default::default(),
-    }
+fn press(app: &mut App, code: KeyCode, modifiers: KeyModifiers) {
+    app.handle_key(KeyEvent::new(code, modifiers)).unwrap();
 }
 
-fn string_schema(default: &str) -> FieldSchema {
-    FieldSchema {
-        name: "name".to_string(),
-        path: vec!["name".to_string()],
-        pointer: "/name".to_string(),
-        title: "name".to_string(),
-        description: None,
-        kind: FieldKind::String,
-        required: false,
-        default: Some(json!(default)),
-        presentation: Default::default(),
-        metadata: Default::default(),
-    }
-}
-
-fn number_schema() -> FieldSchema {
-    FieldSchema {
-        name: "ratio".to_string(),
-        path: vec!["ratio".to_string()],
-        pointer: "/ratio".to_string(),
-        title: "ratio".to_string(),
-        description: None,
-        kind: FieldKind::Number,
-        required: false,
-        default: None,
-        presentation: Default::default(),
-        metadata: Default::default(),
-    }
-}
-
-fn bool_schema() -> FieldSchema {
-    FieldSchema {
-        name: "enabled".to_string(),
-        path: vec!["enabled".to_string()],
-        pointer: "/enabled".to_string(),
-        title: "enabled".to_string(),
-        description: None,
-        kind: FieldKind::Boolean,
-        required: false,
-        default: Some(json!(false)),
-        presentation: Default::default(),
-        metadata: Default::default(),
-    }
-}
-
-fn enum_schema() -> FieldSchema {
-    FieldSchema {
-        name: "mode".to_string(),
-        path: vec!["mode".to_string()],
-        pointer: "/mode".to_string(),
-        title: "mode".to_string(),
-        description: None,
-        kind: FieldKind::Enum {
-            labels: vec!["alpha".to_string(), "beta".to_string(), "gamma".to_string()],
-            values: vec![json!("alpha"), json!("beta"), json!("gamma")],
-        },
-        required: false,
-        default: Some(json!("alpha")),
-        presentation: Default::default(),
-        metadata: Default::default(),
-    }
+fn display(app: &mut App) -> String {
+    app.root_form_mut().focused_field().unwrap().display_value()
 }
 
 #[test]
-fn text_component_supports_numeric_stepper() {
-    let schema = integer_schema();
-    let mut component = TextComponent::new(&schema, Arc::new(ComponentPalette::default()));
-    let key = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
-    assert!(component.handle_key(&schema, &key));
-    assert_eq!(component.display_value(&schema), "1");
-    let key = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
-    assert!(component.handle_key(&schema, &key));
-    assert_eq!(component.display_value(&schema), "0");
+fn numeric_fields_step_and_accept_only_their_own_number_syntax() {
+    use KeyCode::*;
+    let plain = KeyModifiers::NONE;
+    let mut app = build_app(json!({"type":"object","properties":{
+        "count":{"type":"integer"},"ratio":{"type":"number"}
+    }}));
+    for _ in display(&mut app).chars() {
+        press(&mut app, Backspace, plain);
+    }
+    press(&mut app, Char('a'), KeyModifiers::CONTROL);
+    assert_eq!(display(&mut app), "");
+    press(&mut app, Right, plain);
+    assert_eq!(display(&mut app), "1");
+    press(&mut app, Left, plain);
+    assert_eq!(display(&mut app), "0");
+    press(&mut app, Backspace, plain);
+    for ch in "1.ex".chars() {
+        press(&mut app, Char(ch), plain);
+        assert_eq!(display(&mut app), "1");
+    }
+
+    press(&mut app, Tab, plain);
+    for _ in display(&mut app).chars() {
+        press(&mut app, Backspace, plain);
+    }
+    press(&mut app, Char('r'), plain);
+    assert_eq!(display(&mut app), "");
+    let mut prefix = String::new();
+    for ch in "-1.2e-3".chars() {
+        press(&mut app, Char(ch), plain);
+        prefix.push(ch);
+        assert_eq!(display(&mut app), prefix);
+    }
+    press(&mut app, Char('s'), plain);
+    assert_eq!(display(&mut app), "-1.2e-3");
+    assert_eq!(
+        app.root_form_mut().try_build_value().unwrap(),
+        json!({"count":1,"ratio":-0.0012})
+    );
 }
 
 #[test]
-fn text_component_rejects_control_characters() {
-    let schema = integer_schema();
-    let mut component = TextComponent::new(&schema, Arc::new(ComponentPalette::default()));
-    let ctrl_a = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL);
-    assert!(!component.handle_key(&schema, &ctrl_a));
-    assert_eq!(component.display_value(&schema), "");
-}
-
-#[test]
-fn number_input_rejects_non_numeric_chars_but_accepts_decimal_and_exponent_editing() {
-    let schema = number_schema();
-    let mut component = TextComponent::new(&schema, Arc::new(ComponentPalette::default()));
-
-    assert!(!component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE)
-    ));
-    assert_eq!(component.display_value(&schema), "");
-
-    for key in [
-        KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE),
-        KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE),
-        KeyEvent::new(KeyCode::Char('.'), KeyModifiers::NONE),
-        KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE),
-        KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE),
-        KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE),
-        KeyEvent::new(KeyCode::Char('3'), KeyModifiers::NONE),
+fn text_cursor_deletion_and_history_follow_the_focused_editor() {
+    use KeyCode::*;
+    let plain = KeyModifiers::NONE;
+    let ctrl = KeyModifiers::CONTROL;
+    let mut app = build_app(
+        json!({"type":"object","properties":{"name":{"type":"string","default":"alpha beta"}}}),
+    );
+    press(&mut app, Left, plain);
+    press(&mut app, Left, plain);
+    for (key, modifiers, expected) in [
+        (Char('X'), KeyModifiers::SHIFT, "alpha beXta"),
+        (Delete, plain, "alpha beXa"),
+        (Backspace, plain, "alpha bea"),
+        (Char('z'), ctrl, "alpha beXa"),
+        (Char('y'), ctrl, "alpha bea"),
+        (Char('z'), ctrl, "alpha beXa"),
+        (Char('z'), ctrl, "alpha beXta"),
+        (Char('z'), ctrl, "alpha beta"),
+        (End, plain, "alpha beta"),
+        (Char('w'), ctrl, "alpha "),
+        (Char('z'), ctrl, "alpha beta"),
     ] {
-        assert!(
-            component.handle_key(&schema, &key),
-            "expected {key:?} to be accepted"
-        );
+        press(&mut app, key, modifiers);
+        assert_eq!(display(&mut app), expected);
     }
-    assert_eq!(component.display_value(&schema), "-1.2e-3");
-
-    assert!(!component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE)
-    ));
-    assert_eq!(component.display_value(&schema), "-1.2e-3");
 }
 
 #[test]
-fn integer_input_rejects_decimal_and_exponent_chars() {
-    let schema = integer_schema();
-    let mut component = TextComponent::new(&schema, Arc::new(ComponentPalette::default()));
-
-    assert!(component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE)
-    ));
-    assert!(!component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('.'), KeyModifiers::NONE)
-    ));
-    assert!(!component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE)
-    ));
-    assert!(!component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)
-    ));
-    assert_eq!(component.display_value(&schema), "1");
-}
-
-#[test]
-fn text_component_supports_cursor_editing_delete_undo_redo_and_ctrl_w() {
-    let schema = string_schema("alpha beta");
-    let mut component = TextComponent::new(&schema, Arc::new(ComponentPalette::default()));
-
-    assert!(component.handle_key(&schema, &KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
-    assert!(component.handle_key(&schema, &KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
-    assert!(component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('X'), KeyModifiers::SHIFT)
-    ));
-    assert_eq!(component.display_value(&schema), "alpha beXta");
-
-    assert!(component.handle_key(&schema, &KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE)));
-    assert_eq!(component.display_value(&schema), "alpha beXa");
-
-    assert!(component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)
-    ));
-    assert_eq!(component.display_value(&schema), "alpha bea");
-
-    assert!(component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL)
-    ));
-    assert_eq!(component.display_value(&schema), "alpha beXa");
-    assert!(component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL)
-    ));
-    assert_eq!(component.display_value(&schema), "alpha bea");
-
-    let mut component = TextComponent::new(&schema, Arc::new(ComponentPalette::default()));
-    assert!(component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL)
-    ));
-    assert_eq!(component.display_value(&schema), "alpha ");
-    assert!(component.handle_key(
-        &schema,
-        &KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL)
-    ));
-    assert_eq!(component.display_value(&schema), "alpha beta");
-}
-
-#[test]
-fn enum_and_bool_components_keep_left_right_toggle_behavior() {
-    let palette = Arc::new(ComponentPalette::default());
-
-    let bool_schema = bool_schema();
-    let mut bool_component = BoolComponent::new(&bool_schema, Arc::clone(&palette));
-    assert!(!bool_component.bool_value().expect("bool default"));
-    assert!(bool_component.handle_key(
-        &bool_schema,
-        &KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)
-    ));
-    assert!(bool_component.bool_value().expect("bool toggled"));
-    assert!(bool_component.handle_key(
-        &bool_schema,
-        &KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)
-    ));
-    assert!(!bool_component.bool_value().expect("bool toggled back"));
-
-    let enum_schema = enum_schema();
-    let FieldKind::Enum { labels, values } = &enum_schema.kind else {
-        panic!("expected enum field kind");
+fn arrows_toggle_the_focused_boolean_and_cycle_enum_values() {
+    use KeyCode::*;
+    let plain = KeyModifiers::NONE;
+    let mut app = build_app(json!({"type":"object","properties":{
+        "flag":{"type":"boolean","default":false}, "mode":{"type":"string","enum":["alpha","beta","gamma"],"default":"alpha"}
+    }}));
+    let boolean = |app: &mut App| {
+        app.root_form_mut()
+            .focused_field()
+            .unwrap()
+            .current_value()
+            .unwrap()
     };
-    let mut enum_component = EnumComponent::new(labels, values, &enum_schema, Arc::clone(&palette));
-    assert_eq!(enum_component.display_value(&enum_schema), "alpha");
-    assert!(enum_component.handle_key(
-        &enum_schema,
-        &KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)
-    ));
-    assert_eq!(enum_component.display_value(&enum_schema), "beta");
-    assert!(enum_component.handle_key(
-        &enum_schema,
-        &KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)
-    ));
-    assert_eq!(enum_component.display_value(&enum_schema), "alpha");
+    assert_eq!(boolean(&mut app), Some(json!(false)));
+    press(&mut app, Right, plain);
+    assert_eq!(boolean(&mut app), Some(json!(true)));
+    press(&mut app, Left, plain);
+    assert_eq!(boolean(&mut app), Some(json!(false)));
+    press(&mut app, Tab, plain);
+    assert_eq!(display(&mut app), "alpha");
+    press(&mut app, Right, plain);
+    assert_eq!(display(&mut app), "beta");
+    press(&mut app, Left, plain);
+    assert_eq!(display(&mut app), "alpha");
 }

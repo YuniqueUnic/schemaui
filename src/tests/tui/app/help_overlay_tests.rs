@@ -279,12 +279,18 @@ fn footer_help_includes_enum_shortcuts_for_enum_fields() {
             "mode": {"type": "string", "enum": ["alpha", "beta"]}
         }
     });
-    let app = build_app(schema);
+    let mut app = build_app(schema);
 
     let help = app.current_help_text().expect("enum help");
-    assert!(help.contains("Tab/Down -> Next field"));
+    assert!(help.contains("Tab -> Next field"));
+    assert!(!help.contains("Tab/Down -> Next field"));
     assert!(help.contains("Up/Left -> Previous enum option"));
     assert!(help.contains("Down/Right -> Next enum option"));
+    app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE))
+        .unwrap();
+    let field = app.root_form_mut().focused_field().unwrap();
+    assert_eq!(field.schema.pointer, "/mode");
+    assert_eq!(field.current_value().unwrap(), Some(json!("beta")));
 }
 
 #[test]

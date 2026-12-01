@@ -10,7 +10,7 @@ use ratatui_image::{Image, protocol::Protocol};
 
 use crate::{
     tui::app::{
-        input::KeyAction,
+        commands::Command,
         options::{ImageCellSize, ImageProtocol},
         terminal::graphics::{GraphicsOutput, NativeProtocol},
     },
@@ -172,14 +172,17 @@ impl ImagePreview {
         )
     }
 
-    pub fn navigate(&mut self, action: KeyAction) {
+    pub fn navigate(&mut self, action: Command) {
         let movement = match action {
-            KeyAction::ContentScroll(x, y) => ViewportAction::Pan(x, y, false),
-            KeyAction::ContentPage(y) => ViewportAction::Pan(0, y, true),
-            KeyAction::ContentZoom(delta) => ViewportAction::Zoom(delta),
-            KeyAction::ContentFit => ViewportAction::Fit,
-            KeyAction::ContentHome => ViewportAction::Home,
-            KeyAction::ContentEnd => ViewportAction::End,
+            Command::ContentScroll {
+                horizontal: x,
+                vertical: y,
+            } => ViewportAction::Pan(x, y, false),
+            Command::ContentPage { delta: y } => ViewportAction::Pan(0, y, true),
+            Command::ContentZoom { delta } => ViewportAction::Zoom(delta),
+            Command::ContentFit => ViewportAction::Fit,
+            Command::ContentHome => ViewportAction::Home,
+            Command::ContentEnd => ViewportAction::End,
             _ => return,
         };
         self.apply(movement);

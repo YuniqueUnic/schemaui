@@ -1,0 +1,46 @@
+[
+  {
+    "id": "overlay.entries.form",
+    "description": "Focus the selected entry",
+    "descriptionZh": "聚焦所选条目",
+    "contexts": [
+      "overlayEntries"
+    ],
+    "action": {
+      "kind": "editComposite"
+    },
+    "combos": [
+      "Enter"
+    ]
+  },
+  {
+    "id": "overlay.entries.previous",
+    "description": "Select the previous entry",
+    "descriptionZh": "选择上一条目",
+    "contexts": [
+      "overlayEntries"
+    ],
+    "action": {
+      "kind": "overlayEntryStep",
+      "delta": -1
+    },
+    "combos": [
+      "Left"
+    ]
+  },
+  {
+    "id": "overlay.entries.next",
+    "description": "Select the next entry",
+    "descriptionZh": "选择下一条目",
+    "contexts": [
+      "overlayEntries"
+    ],
+    "action": {
+      "kind": "overlayEntryStep",
+      "delta": 1
+    },
+    "combos": [
+      "Right"
+    ]
+  }
+]

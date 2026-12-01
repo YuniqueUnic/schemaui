@@ -3,8 +3,9 @@ use std::{borrow::Cow, fmt, num::NonZeroU16, str::FromStr, sync::Arc, time::Dura
 use anyhow::Result;
 
 use super::{
+    commands::{CommandOutcome, HostCommands, JsonPointer},
     input::KeyBindingMap,
-    keymap::{self, KeymapStore},
+    keymap::KeymapStore,
 };
 use crate::tui::state::field::components::{
     BoolTogglePresentation, CollectionHints, ComponentPalette, CompositeHints, EnumBehaviour,
@@ -98,7 +99,7 @@ pub struct UiOptions {
     pub images: crate::rich::ImageOptions,
     pub image_cell_size: Option<ImageCellSize>,
     pub keymap: KeyBindingMap,
-    pub(crate) keymap_store: Arc<KeymapStore>,
+    pub(crate) hosts: HostCommands,
     pub(crate) component_palette: Arc<ComponentPalette>,
 }
 
@@ -113,7 +114,7 @@ impl Default for UiOptions {
             images: Default::default(),
             image_cell_size: None,
             keymap: KeyBindingMap::default(),
-            keymap_store: keymap::default_store(),
+            hosts: HostCommands::default(),
             component_palette: Arc::new(ComponentPalette::default()),
         }
     }
@@ -131,18 +132,58 @@ impl UiOptions {
     }
 
     pub fn with_keymap(mut self, keymap: KeyBindingMap) -> Self {
+        let palette = Arc::make_mut(&mut self.component_palette);
+        let old = CollectionHints::for_keymap(&self.keymap.store);
+        let new = CollectionHints::for_keymap(&keymap.store);
+        if palette.collection.overlay_instructions == old.overlay_instructions {
+            palette.collection.overlay_instructions = new.overlay_instructions;
+        }
+        if palette.collection.list_hint == old.list_hint {
+            palette.collection.list_hint = new.list_hint;
+        }
+        let old = CompositeHints::for_keymap(&self.keymap.store);
+        let new = CompositeHints::for_keymap(&keymap.store);
+        if palette.composite.single_variant_hint == old.single_variant_hint {
+            palette.composite.single_variant_hint = new.single_variant_hint;
+        }
+        if palette.composite.multi_variant_hint == old.multi_variant_hint {
+            palette.composite.multi_variant_hint = new.multi_variant_hint;
+        }
         self.keymap = keymap;
         self
     }
 
-    pub fn with_keymap_json(self, raw: &str) -> Result<Self> {
-        let keymap_store = Arc::new(KeymapStore::from_json(raw)?);
-        Ok(self.with_keymap_store(keymap_store))
+    /// The shipped flat keymap, for callers that want to change only selected bindings.
+    pub fn builtin_keymap_json() -> &'static str {
+        super::keymap::DEFAULT_JSON
     }
 
-    pub(crate) fn with_keymap_store(mut self, keymap_store: Arc<KeymapStore>) -> Self {
-        self.keymap_store = keymap_store;
-        self
+    /// Replace the editor and modal bindings with a complete flat JSON keymap.
+    pub fn with_keymap_json(self, raw: &str) -> Result<Self> {
+        Ok(self.with_keymap(KeyBindingMap {
+            store: Arc::new(KeymapStore::from_json(raw)?),
+        }))
+    }
+
+    /// Register a synchronous command for the focused field, e.g. `host:toggleArchived`.
+    /// Keymaps may be supplied before or after registration. A focused field with an incomplete
+    /// value must be fixed before its handler runs. Unwinding handler panics become status messages.
+    /// A replacement must be a valid field value; the handler cannot remove a property.
+    pub fn with_host_command(
+        mut self,
+        name: impl Into<String>,
+        handler: impl Fn(&JsonPointer, Option<&serde_json::Value>) -> CommandOutcome
+        + Send
+        + Sync
+        + 'static,
+    ) -> Result<Self> {
+        self.hosts.register(name.into(), handler)?;
+        Ok(self)
+    }
+
+    /// Check host command references without opening a terminal.
+    pub fn validate_commands(&self) -> Result<()> {
+        self.keymap.store.validate_hosts(&self.hosts)
     }
 
     pub fn with_auto_validate(mut self, enabled: bool) -> Self {

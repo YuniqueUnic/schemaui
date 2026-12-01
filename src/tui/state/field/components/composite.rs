@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crossterm::event::KeyCode;
+use crate::tui::app::commands::FieldCommand;
 use serde_json::Value;
 
 use crate::tui::model::{CompositeField, FieldSchema};
@@ -42,10 +42,10 @@ impl FieldComponent for CompositeComponent {
         self.view.display_label_with_limit(&self.state, max_visible)
     }
 
-    fn handle_key(&mut self, _schema: &FieldSchema, key: &crossterm::event::KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Left => self.state.rotate_single(-1),
-            KeyCode::Right => self.state.rotate_single(1),
+    fn edit(&mut self, _schema: &FieldSchema, edit: FieldCommand) -> bool {
+        match edit {
+            FieldCommand::Previous => self.state.rotate_single(-1),
+            FieldCommand::Next => self.state.rotate_single(1),
             _ => false,
         }
     }

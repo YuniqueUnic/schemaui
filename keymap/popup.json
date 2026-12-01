@@ -1,0 +1,74 @@
+[
+  {
+    "id": "popup.close",
+    "description": "Close popup",
+    "descriptionZh": "关闭弹窗",
+    "contexts": [
+      "popup"
+    ],
+    "action": {
+      "kind": "popupClose"
+    },
+    "combos": [
+      "Esc"
+    ]
+  },
+  {
+    "id": "popup.select.prev",
+    "description": "Select previous popup option",
+    "descriptionZh": "选择上一个弹窗选项",
+    "contexts": [
+      "popup"
+    ],
+    "action": {
+      "kind": "popupSelect",
+      "delta": -1
+    },
+    "combos": [
+      "Up"
+    ]
+  },
+  {
+    "id": "popup.select.next",
+    "description": "Select next popup option",
+    "descriptionZh": "选择下一个弹窗选项",
+    "contexts": [
+      "popup"
+    ],
+    "action": {
+      "kind": "popupSelect",
+      "delta": 1
+    },
+    "combos": [
+      "Down"
+    ]
+  },
+  {
+    "id": "popup.option.toggle",
+    "description": "Toggle popup option",
+    "descriptionZh": "切换弹窗选项",
+    "contexts": [
+      "popup"
+    ],
+    "action": {
+      "kind": "popupToggle"
+    },
+    "combos": [
+      "Space"
+    ]
+  },
+  {
+    "id": "popup.apply",
+    "description": "Apply popup selection",
+    "descriptionZh": "应用弹窗选择",
+    "contexts": [
+      "popup"
+    ],
+    "action": {
+      "kind": "popupApply"
+    },
+    "combos": [
+      "Enter"
+    ]
+  }
+]

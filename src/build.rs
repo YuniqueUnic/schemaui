@@ -10,10 +10,11 @@ mod keymap_spec;
 const SHORTCUTS_BEGIN: &str = "<!-- AUTO-GENERATED:SHORTCUTS:BEGIN -->";
 const SHORTCUTS_END: &str = "<!-- AUTO-GENERATED:SHORTCUTS:END -->";
 
-const CONTEXT_ORDER: [&str; 15] = [
+const CONTEXT_ORDER: [&str; 16] = [
     "default",
     "collection",
     "overlay",
+    "overlayEntries",
     "popup",
     "help",
     "content",
@@ -28,10 +29,6 @@ const CONTEXT_ORDER: [&str; 15] = [
     "arrayBuffer",
 ];
 
-fn default_dispatch() -> bool {
-    true
-}
-
 #[derive(Debug, Deserialize)]
 struct KeymapDocEntry {
     id: String,
@@ -39,8 +36,7 @@ struct KeymapDocEntry {
     #[serde(rename = "descriptionZh")]
     description_zh: Option<String>,
     contexts: Vec<String>,
-    #[serde(default = "default_dispatch")]
-    dispatch: bool,
+    action: serde_json::Value,
     combos: Vec<String>,
 }
 
@@ -62,6 +58,8 @@ impl Locale {
         match (self, context) {
             (Locale::En, "default") => "Default context",
             (Locale::En, "collection") => "Collection context",
+            (Locale::En, "overlayEntries") => "Overlay entry tabs",
+            (Locale::Zh, "overlayEntries") => "嵌套编辑器条目标签",
             (Locale::En, "overlay") => "Overlay context",
             (Locale::En, "popup") => "Popup context",
             (Locale::En, "help") => "Help context",
@@ -104,12 +102,12 @@ impl Locale {
         }
     }
 
-    fn kind(self, dispatch: bool) -> &'static str {
-        match (self, dispatch) {
-            (Locale::En, true) => "command",
-            (Locale::En, false) => "local edit",
-            (Locale::Zh, true) => "命令",
-            (Locale::Zh, false) => "局部编辑",
+    fn kind(self, action: Option<&str>) -> &'static str {
+        match (self, action) {
+            (Locale::En, Some("field" | "toggleCheckbox")) => "local edit",
+            (Locale::En, _) => "command",
+            (Locale::Zh, Some("field" | "toggleCheckbox")) => "局部编辑",
+            (Locale::Zh, _) => "命令",
         }
     }
 }
@@ -120,7 +118,7 @@ fn main() {
         "src/keymap_spec.rs",
         "README.md",
         "README.ZH.md",
-        "keymap/default.keymap.json",
+        "keymap",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
@@ -133,12 +131,26 @@ fn main() {
 }
 
 fn sync_shortcut_docs(root: &Path) -> Result<(), String> {
-    let keymap_path = root.join("keymap/default.keymap.json");
-    let keymap_text =
-        fs::read_to_string(&keymap_path).map_err(|err| format!("read {keymap_path:?}: {err}"))?;
-    let entries: Vec<KeymapDocEntry> =
-        serde_json::from_str(&keymap_text).map_err(|err| format!("parse keymap JSON: {err}"))?;
-
+    let mut combined = Vec::new();
+    let mut files = fs::read_dir(root.join("keymap"))
+        .map_err(|e| e.to_string())?
+        .map(|entry| entry.map(|e| e.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    files.sort();
+    for path in files
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|ext| ext == "json"))
+    {
+        let content = fs::read_to_string(&path).map_err(|e| format!("read {path:?}: {e}"))?;
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&content).map_err(|e| format!("parse {path:?}: {e}"))?;
+        combined.extend(rows);
+    }
+    let json = serde_json::to_string(&combined).map_err(|e| e.to_string())?;
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
+    fs::write(out.join("default.keymap.json"), &json).map_err(|e| e.to_string())?;
+    let entries: Vec<KeymapDocEntry> = serde_json::from_str(&json).map_err(|e| e.to_string())?;
     validate_entries(&entries)?;
 
     update_marked_block(
@@ -220,7 +232,7 @@ fn render_shortcut_block(entries: &[KeymapDocEntry], locale: Locale) -> String {
                         .collect::<Vec<_>>()
                         .join(" / "),
                     escape_markdown_cell(locale.description(entry)),
-                    format!("`{}`", locale.kind(entry.dispatch)),
+                    format!("`{}`", locale.kind(entry.action["kind"].as_str())),
                 ]
             })
             .collect::<Vec<_>>();

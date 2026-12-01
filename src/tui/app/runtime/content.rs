@@ -1,6 +1,6 @@
 use crate::{
     tui::{
-        app::input::KeyAction,
+        app::commands::Command,
         content::{ContentItem, ContentViewer},
         state::{FieldState, FormState},
     },
@@ -47,14 +47,18 @@ impl App {
         let Modal::Content { viewer, .. } = &mut self.modal else {
             return;
         };
-        match self
-            .input_router
-            .classify_for_contexts(key, &[KeymapContext::Content])
-        {
-            KeyAction::ShowHelp => self.toggle_help_overlay(),
-            KeyAction::ContentClose => self.modal.close(),
-            KeyAction::ContentToggleSource => viewer.toggle_source(&mut self.content_renderer),
-            KeyAction::ContentStep(delta) => viewer.step(delta, &mut self.content_renderer),
+        let Some(command) = self
+            .keymap_store
+            .command(key, &[KeymapContext::Content])
+            .cloned()
+        else {
+            return;
+        };
+        match command {
+            Command::ShowHelp => self.toggle_help_overlay(),
+            Command::ContentClose => self.modal.close(),
+            Command::ContentToggleSource => viewer.toggle_source(&mut self.content_renderer),
+            Command::ContentStep { delta } => viewer.step(delta, &mut self.content_renderer),
             action => viewer.navigate(action),
         }
     }

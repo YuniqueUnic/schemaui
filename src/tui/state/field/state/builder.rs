@@ -75,7 +75,7 @@ fn build_component(
                     Arc::clone(&palette),
                 ))
             }
-            _ => Box::new(ArrayBufferComponent::new(schema, Arc::clone(&palette))),
+            _ => Box::new(ArrayBufferComponent::new(schema)),
         },
         FieldKind::Composite(meta) => Box::new(CompositeComponent::new(
             &schema.pointer,

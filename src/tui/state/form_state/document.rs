@@ -4,6 +4,24 @@ use super::{FieldCoercionError, FormState};
 
 impl FormState {
     pub fn try_build_value(&self) -> Result<Value, FieldCoercionError> {
+        self.assemble_document(Err)
+    }
+
+    /// Preview a field replacement against the active form's typed values. A sibling
+    /// that is still being typed keeps its last stored value in both documents.
+    pub(crate) fn preview_replacement(&self, path: &[String], value: &Value) -> (Value, Value) {
+        let before = self
+            .assemble_document(|_| Ok::<_, std::convert::Infallible>(()))
+            .unwrap_or_else(|never| match never {});
+        let mut after = before.clone();
+        insert_path(&mut after, path, value.clone());
+        (before, after)
+    }
+
+    fn assemble_document<E>(
+        &self,
+        mut invalid: impl FnMut(FieldCoercionError) -> Result<(), E>,
+    ) -> Result<Value, E> {
         let mut document = self
             .document
             .clone()
@@ -12,9 +30,10 @@ impl FormState {
             if self.document.is_some() && !field.edited {
                 continue;
             }
-            match field.current_value()? {
-                Some(value) => insert_path(&mut document, &field.schema.path, value),
-                None => remove_path(&mut document, &field.schema.path),
+            match field.current_value() {
+                Ok(Some(value)) => insert_path(&mut document, &field.schema.path, value),
+                Ok(None) => remove_path(&mut document, &field.schema.path),
+                Err(error) => invalid(error)?,
             }
         }
         Ok(document)

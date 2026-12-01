@@ -1,4 +1,6 @@
-use std::collections::HashMap;
+//! Deprecated adapters for code that used the original two-step input interface.
+#![allow(deprecated)]
+
 use std::sync::Arc;
 
 use crossterm::event::KeyEvent;
@@ -8,6 +10,7 @@ use crate::tui::state::FormCommand;
 use super::keymap::KeymapStore;
 
 #[derive(Debug, Clone, Copy)]
+#[deprecated(note = "Configure bindings with UiOptions::with_keymap_json.")]
 pub enum KeyAction {
     Save,
     Quit,
@@ -16,16 +19,6 @@ pub enum KeyAction {
     TogglePopup,
     EditComposite,
     ShowHelp,
-    ViewContent,
-    ContentClose,
-    ContentToggleSource,
-    ContentStep(i32),
-    ContentScroll(i32, i32),
-    ContentPage(i32),
-    ContentZoom(i32),
-    ContentFit,
-    ContentHome,
-    ContentEnd,
     HelpClose,
     HelpPageStep(i32),
     HelpShortcutScroll(i32),
@@ -49,6 +42,7 @@ pub enum KeyAction {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[deprecated(note = "The editor dispatches commands directly from its keymap.")]
 pub enum AppCommand {
     Save,
     Quit,
@@ -56,7 +50,6 @@ pub enum AppCommand {
     TogglePopup,
     EditComposite,
     ShowHelp,
-    ViewContent,
     ListAddEntry,
     ListRemoveEntry,
     ListMove(i32),
@@ -64,6 +57,7 @@ pub enum AppCommand {
 }
 
 #[derive(Debug, Clone)]
+#[deprecated(note = "The editor dispatches commands directly from its keymap.")]
 pub enum CommandDispatch {
     Form(FormCommand),
     App(AppCommand),
@@ -71,223 +65,55 @@ pub enum CommandDispatch {
     None,
 }
 
+/// A physical-key map. The legacy resolve method is retained for callers that
+/// already hold a KeyAction. Terminal dispatch executes compiled commands directly.
 #[derive(Debug, Clone)]
 pub struct KeyBindingMap {
-    bindings: HashMap<KeyActionDiscriminant, CommandDispatch>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum KeyActionDiscriminant {
-    Save,
-    Quit,
-    ResetStatus,
-    TogglePopup,
-    EditComposite,
-    ShowHelp,
-    FieldStepPos,
-    FieldStepNeg,
-    SectionStepPos,
-    SectionStepNeg,
-    RootStepPos,
-    RootStepNeg,
-    ListAdd,
-    ListRemove,
-    ListMoveUp,
-    ListMoveDown,
-    ListSelectLeft,
-    ListSelectRight,
+    pub(crate) store: Arc<KeymapStore>,
 }
 
 impl KeyBindingMap {
     pub fn builtin() -> Self {
-        use CommandDispatch::{App, Form};
-        use FormCommand::*;
-        let mut bindings = HashMap::new();
-        bindings.insert(KeyActionDiscriminant::Save, App(AppCommand::Save));
-        bindings.insert(KeyActionDiscriminant::Quit, App(AppCommand::Quit));
-        bindings.insert(KeyActionDiscriminant::FieldStepPos, Form(FocusNextField));
-        bindings.insert(KeyActionDiscriminant::FieldStepNeg, Form(FocusPrevField));
-        bindings.insert(
-            KeyActionDiscriminant::SectionStepPos,
-            Form(FormCommand::FocusNextSection(1)),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::SectionStepNeg,
-            Form(FormCommand::FocusNextSection(-1)),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::RootStepPos,
-            Form(FormCommand::FocusNextRoot(1)),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::RootStepNeg,
-            Form(FormCommand::FocusNextRoot(-1)),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::TogglePopup,
-            App(AppCommand::TogglePopup),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::EditComposite,
-            App(AppCommand::EditComposite),
-        );
-        bindings.insert(KeyActionDiscriminant::ShowHelp, App(AppCommand::ShowHelp));
-        bindings.insert(
-            KeyActionDiscriminant::ResetStatus,
-            App(AppCommand::ResetStatus),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::ListAdd,
-            App(AppCommand::ListAddEntry),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::ListRemove,
-            App(AppCommand::ListRemoveEntry),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::ListMoveUp,
-            App(AppCommand::ListMove(-1)),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::ListMoveDown,
-            App(AppCommand::ListMove(1)),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::ListSelectLeft,
-            App(AppCommand::ListSelect(-1)),
-        );
-        bindings.insert(
-            KeyActionDiscriminant::ListSelectRight,
-            App(AppCommand::ListSelect(1)),
-        );
-        Self { bindings }
+        Self {
+            store: super::keymap::default_store(),
+        }
     }
 
+    #[deprecated(note = "The editor dispatches commands directly from its keymap.")]
     pub fn resolve(&self, action: KeyAction) -> CommandDispatch {
+        use KeyAction::*;
         match action {
-            KeyAction::Save => self
-                .bindings
-                .get(&KeyActionDiscriminant::Save)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::Save)),
-            KeyAction::Quit => self
-                .bindings
-                .get(&KeyActionDiscriminant::Quit)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::Quit)),
-            KeyAction::ResetStatus => self
-                .bindings
-                .get(&KeyActionDiscriminant::ResetStatus)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::ResetStatus)),
-            KeyAction::ViewContent => CommandDispatch::App(AppCommand::ViewContent),
-            KeyAction::ShowHelp => self
-                .bindings
-                .get(&KeyActionDiscriminant::ShowHelp)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::ShowHelp)),
-            KeyAction::TogglePopup => self
-                .bindings
-                .get(&KeyActionDiscriminant::TogglePopup)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::TogglePopup)),
-            KeyAction::EditComposite => self
-                .bindings
-                .get(&KeyActionDiscriminant::EditComposite)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::EditComposite)),
-            KeyAction::FieldStep(delta) => {
-                let key = if delta >= 0 {
-                    KeyActionDiscriminant::FieldStepPos
+            FieldStep(delta) => CommandDispatch::Form(if delta < 0 {
+                FormCommand::FocusPrevField
+            } else {
+                FormCommand::FocusNextField
+            }),
+            SectionStep(delta) => {
+                CommandDispatch::Form(FormCommand::FocusNextSection(if delta < 0 {
+                    -1
                 } else {
-                    KeyActionDiscriminant::FieldStepNeg
-                };
-                self.bindings.get(&key).cloned().unwrap_or({
-                    if delta >= 0 {
-                        CommandDispatch::Form(FormCommand::FocusNextField)
-                    } else {
-                        CommandDispatch::Form(FormCommand::FocusPrevField)
-                    }
-                })
+                    1
+                }))
             }
-            KeyAction::SectionStep(delta) => {
-                let key = if delta >= 0 {
-                    KeyActionDiscriminant::SectionStepPos
-                } else {
-                    KeyActionDiscriminant::SectionStepNeg
-                };
-                self.bindings
-                    .get(&key)
-                    .cloned()
-                    .unwrap_or(CommandDispatch::Form(FormCommand::FocusNextSection(delta)))
+            RootStep(delta) => {
+                CommandDispatch::Form(FormCommand::FocusNextRoot(if delta < 0 { -1 } else { 1 }))
             }
-            KeyAction::RootStep(delta) => {
-                let key = if delta >= 0 {
-                    KeyActionDiscriminant::RootStepPos
-                } else {
-                    KeyActionDiscriminant::RootStepNeg
-                };
-                self.bindings
-                    .get(&key)
-                    .cloned()
-                    .unwrap_or(CommandDispatch::Form(FormCommand::FocusNextRoot(delta)))
+            Input(key) => CommandDispatch::Input(key),
+            Save => CommandDispatch::App(AppCommand::Save),
+            Quit => CommandDispatch::App(AppCommand::Quit),
+            ResetStatus => CommandDispatch::App(AppCommand::ResetStatus),
+            TogglePopup => CommandDispatch::App(AppCommand::TogglePopup),
+            EditComposite => CommandDispatch::App(AppCommand::EditComposite),
+            ShowHelp => CommandDispatch::App(AppCommand::ShowHelp),
+            ListAddEntry => CommandDispatch::App(AppCommand::ListAddEntry),
+            ListRemoveEntry => CommandDispatch::App(AppCommand::ListRemoveEntry),
+            ListSelect(delta) => {
+                CommandDispatch::App(AppCommand::ListSelect(if delta < 0 { -1 } else { 1 }))
             }
-            KeyAction::ListAddEntry => self
-                .bindings
-                .get(&KeyActionDiscriminant::ListAdd)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::ListAddEntry)),
-            KeyAction::ListRemoveEntry => self
-                .bindings
-                .get(&KeyActionDiscriminant::ListRemove)
-                .cloned()
-                .unwrap_or(CommandDispatch::App(AppCommand::ListRemoveEntry)),
-            KeyAction::ListMove(delta) => {
-                let key = if delta >= 0 {
-                    KeyActionDiscriminant::ListMoveDown
-                } else {
-                    KeyActionDiscriminant::ListMoveUp
-                };
-                self.bindings
-                    .get(&key)
-                    .cloned()
-                    .unwrap_or(CommandDispatch::App(AppCommand::ListMove(delta)))
+            ListMove(delta) => {
+                CommandDispatch::App(AppCommand::ListMove(if delta < 0 { -1 } else { 1 }))
             }
-            KeyAction::ListSelect(delta) => {
-                let key = if delta >= 0 {
-                    KeyActionDiscriminant::ListSelectRight
-                } else {
-                    KeyActionDiscriminant::ListSelectLeft
-                };
-                self.bindings
-                    .get(&key)
-                    .cloned()
-                    .unwrap_or(CommandDispatch::App(AppCommand::ListSelect(delta)))
-            }
-            // Global leave and modal shortcuts are handled before form commands.
-            KeyAction::Leave
-            | KeyAction::ContentClose
-            | KeyAction::ContentToggleSource
-            | KeyAction::ContentStep(_)
-            | KeyAction::ContentScroll(_, _)
-            | KeyAction::ContentPage(_)
-            | KeyAction::ContentZoom(_)
-            | KeyAction::ContentFit
-            | KeyAction::ContentHome
-            | KeyAction::ContentEnd
-            | KeyAction::HelpClose
-            | KeyAction::HelpPageStep(_)
-            | KeyAction::HelpShortcutScroll(_)
-            | KeyAction::HelpShortcutPage(_)
-            | KeyAction::HelpShortcutHome
-            | KeyAction::HelpShortcutEnd
-            | KeyAction::HelpErrorScroll(_)
-            | KeyAction::PopupClose
-            | KeyAction::PopupSelect(_)
-            | KeyAction::PopupToggle
-            | KeyAction::PopupApply => CommandDispatch::None,
-            KeyAction::Input(event) => CommandDispatch::Input(event),
-            KeyAction::None => CommandDispatch::None,
+            _ => CommandDispatch::None,
         }
     }
 }
@@ -298,26 +124,52 @@ impl Default for KeyBindingMap {
     }
 }
 
+#[deprecated(note = "Configure bindings with UiOptions::with_keymap_json.")]
 pub struct InputRouter {
     store: Arc<KeymapStore>,
 }
 
 impl InputRouter {
-    pub(crate) fn new(store: Arc<KeymapStore>) -> Self {
-        Self { store }
-    }
-
     pub fn classify(&self, key: &KeyEvent) -> KeyAction {
-        self.store.classify(key).unwrap_or(KeyAction::Input(*key))
-    }
-
-    pub(crate) fn classify_for_contexts(
-        &self,
-        key: &KeyEvent,
-        contexts: &[super::keymap::KeymapContext],
-    ) -> KeyAction {
+        use super::keymap::KeymapContext::{Collection, Default, Overlay};
         self.store
-            .classify_for_contexts(key, contexts)
+            .command(key, &[Default, Collection, Overlay])
+            .map(KeyAction::from)
             .unwrap_or(KeyAction::Input(*key))
+    }
+}
+
+// Only the released adapter projects semantic commands into the old vocabulary.
+impl From<&super::commands::Command> for KeyAction {
+    fn from(command: &super::commands::Command) -> Self {
+        use super::commands::Command as C;
+        match command {
+            C::Save => Self::Save,
+            C::Quit => Self::Quit,
+            C::Leave => Self::Leave,
+            C::ResetStatus => Self::ResetStatus,
+            C::TogglePopup => Self::TogglePopup,
+            C::EditComposite => Self::EditComposite,
+            C::ShowHelp => Self::ShowHelp,
+            C::HelpClose => Self::HelpClose,
+            C::HelpShortcutHome => Self::HelpShortcutHome,
+            C::HelpShortcutEnd => Self::HelpShortcutEnd,
+            C::PopupClose => Self::PopupClose,
+            C::PopupToggle => Self::PopupToggle,
+            C::PopupApply => Self::PopupApply,
+            C::ListAddEntry => Self::ListAddEntry,
+            C::ListRemoveEntry => Self::ListRemoveEntry,
+            C::HelpPageStep { delta } => Self::HelpPageStep(*delta),
+            C::HelpShortcutScroll { delta } => Self::HelpShortcutScroll(*delta),
+            C::HelpShortcutPage { delta } => Self::HelpShortcutPage(*delta),
+            C::HelpErrorScroll { delta } => Self::HelpErrorScroll(*delta),
+            C::PopupSelect { delta } => Self::PopupSelect(*delta),
+            C::FieldStep { delta } => Self::FieldStep(*delta),
+            C::SectionStep { delta } => Self::SectionStep(*delta),
+            C::RootStep { delta } => Self::RootStep(*delta),
+            C::ListMove { delta } => Self::ListMove(*delta),
+            C::ListSelect { delta } => Self::ListSelect(*delta),
+            _ => Self::None,
+        }
     }
 }

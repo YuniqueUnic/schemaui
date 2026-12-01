@@ -1,28 +1,43 @@
-use crossterm::event::KeyEvent;
+use crate::tui::app::{
+    commands::FieldCommand,
+    keymap::{self, KeymapContext},
+};
+use crossterm::event::{KeyCode, KeyEvent};
 
 use super::FieldState;
 
 impl FieldState {
-    pub fn captures_key(&self, key: &KeyEvent) -> bool {
-        use crossterm::event::{KeyCode, KeyModifiers};
-        let unmodified = key
-            .modifiers
-            .intersection(KeyModifiers::CONTROL | KeyModifiers::ALT)
-            .is_empty();
-        unmodified
-            && ((self.is_multiline()
-                && matches!(key.code, KeyCode::Enter | KeyCode::Up | KeyCode::Down))
-                || (self.range_endpoint().is_some()
-                    && matches!(key.code, KeyCode::Up | KeyCode::Down)))
+    pub(crate) fn key_contexts(&self) -> Vec<KeymapContext> {
+        keymap::field_contexts(self.component.kind(), &self.schema)
     }
 
+    /// Apply the default bindings to a standalone field.
+    #[deprecated(note = "Use the editor session to apply contextual key bindings.")]
     pub fn handle_key(&mut self, key: &KeyEvent) -> bool {
-        if self.component.range_endpoint().is_some() && self.captures_key(key) {
-            return self.component.handle_key(&self.schema, key);
+        keymap::default_store()
+            .field_edit(key, &self.key_contexts())
+            .is_some_and(|edit| self.edit_binding(edit, key))
+    }
+
+    pub(crate) fn edit_binding(&mut self, edit: FieldCommand, key: &KeyEvent) -> bool {
+        if edit == FieldCommand::ToggleCheckbox && key.modifiers.is_empty() {
+            match key.code {
+                KeyCode::Char(' ') if !self.palette.bools.toggle_with_space => return false,
+                KeyCode::Left | KeyCode::Right if !self.palette.bools.toggle_with_arrows => {
+                    return false;
+                }
+                _ => {}
+            }
+        }
+        if matches!(
+            edit,
+            FieldCommand::LowerEndpoint | FieldCommand::UpperEndpoint
+        ) {
+            return self.component.edit(&self.schema, edit);
         }
         let previous = self.component.current_value(&self.schema);
         let buffer = self.component.edit_buffer().map(str::to_owned);
-        if self.component.handle_key(&self.schema, key) {
+        if self.component.edit(&self.schema, edit) {
             let current = self.component.current_value(&self.schema);
             if previous != current || buffer.as_deref() != self.component.edit_buffer() {
                 self.after_edit();

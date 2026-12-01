@@ -1,27 +1,20 @@
 use anyhow::{Result, anyhow};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, de::Error};
 use std::sync::{Arc, LazyLock};
 
-use super::input::KeyAction;
+use super::commands::{Command, FieldCommand, HostCommands};
 use crate::keymap_spec;
 
-macro_rules! keymap_source {
-    () => {
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/keymap/default.keymap.json"
-        ))
-    };
-}
-
-pub(super) use keymap_source;
+pub(super) const DEFAULT_JSON: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/default.keymap.json"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum KeymapContext {
     Default,
     Collection,
     Overlay,
+    OverlayEntries,
     Popup,
     Help,
     TextInput,
@@ -41,6 +34,7 @@ impl KeymapContext {
         match raw {
             "default" => Some(KeymapContext::Default),
             "collection" => Some(KeymapContext::Collection),
+            "overlayEntries" => Some(KeymapContext::OverlayEntries),
             "overlay" => Some(KeymapContext::Overlay),
             "popup" => Some(KeymapContext::Popup),
             "help" => Some(KeymapContext::Help),
@@ -65,6 +59,52 @@ impl KeymapContext {
     }
 }
 
+pub(crate) fn field_contexts(
+    kind: crate::tui::state::field::components::ComponentKind,
+    schema: &crate::tui::model::FieldSchema,
+) -> Vec<KeymapContext> {
+    use crate::tui::{model::FieldKind, state::field::components::ComponentKind as K};
+    use KeymapContext as C;
+    match kind {
+        K::TextInput if schema.presentation.is_multiline() => vec![C::MultilineInput, C::TextInput],
+        K::TextInput
+            if matches!(
+                schema.kind.non_nullable(),
+                FieldKind::Integer | FieldKind::Number
+            ) =>
+        {
+            vec![C::NumericInput]
+        }
+        K::TextInput => vec![C::TextInput],
+        K::Range => vec![C::RangeInput, C::NumericInput],
+        K::Bool => vec![C::BooleanInput],
+        // Constant discriminators render as single-choice enums. Arrows can
+        // navigate away because there is no other choice to select.
+        K::Enum if matches!(schema.kind.non_nullable(), FieldKind::Enum { values, .. } if values.len() <= 1) => {
+            Vec::new()
+        }
+        K::Enum => vec![C::EnumInput],
+        K::MultiSelect => vec![C::MultiSelectInput],
+        K::Composite => vec![C::CompositeInput],
+        K::ArrayBuffer => vec![C::ArrayBufferInput],
+        K::CompositeList | K::ScalarArray | K::KeyValue => vec![C::Collection],
+    }
+}
+
+/// Characters typed without command modifiers fall through to the focused editor.
+pub(crate) fn literal(key: &KeyEvent, contexts: &[KeymapContext]) -> Option<FieldCommand> {
+    match key.code {
+        KeyCode::Char(ch)
+            if (key.modifiers & !KeyModifiers::SHIFT).is_empty()
+                || (contexts.contains(&KeymapContext::ArrayBufferInput)
+                    && (key.modifiers & !(KeyModifiers::ALT | KeyModifiers::SHIFT)).is_empty()) =>
+        {
+            Some(FieldCommand::Insert(ch))
+        }
+        _ => None,
+    }
+}
+
 #[derive(Deserialize)]
 struct RawEntry {
     id: String,
@@ -72,58 +112,55 @@ struct RawEntry {
     contexts: Vec<String>,
     #[serde(default = "default_dispatch")]
     dispatch: bool,
-    action: RawAction,
+    #[serde(deserialize_with = "read_action")]
+    action: Option<Command>,
     combos: Vec<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-enum RawAction {
-    Save,
-    Quit,
-    Leave,
-    ResetStatus,
-    TogglePopup,
-    EditComposite,
-    ShowHelp,
-    ViewContent,
-    ContentClose,
-    ContentToggleSource,
-    ContentStep { delta: i32 },
-    ContentScroll { horizontal: i32, vertical: i32 },
-    ContentPage { delta: i32 },
-    ContentZoom { delta: i32 },
-    ContentFit,
-    ContentHome,
-    ContentEnd,
-    HelpClose,
-    HelpPageStep { delta: i32 },
-    HelpShortcutScroll { delta: i32 },
-    HelpShortcutPage { delta: i32 },
-    HelpShortcutHome,
-    HelpShortcutEnd,
-    HelpErrorScroll { delta: i32 },
-    PopupClose,
-    PopupSelect { delta: i32 },
-    PopupToggle,
-    PopupApply,
-    FieldStep { delta: i32 },
-    SectionStep { delta: i32 },
-    RootStep { delta: i32 },
-    ListAddEntry,
-    ListRemoveEntry,
-    ListMove { delta: i32 },
-    ListSelect { delta: i32 },
-    None,
+// The flat wire format keeps the original top-level checkbox spelling.
+fn read_action<'de, D: Deserializer<'de>>(de: D) -> std::result::Result<Option<Command>, D::Error> {
+    let raw = serde_json::Value::deserialize(de)?;
+    match raw["kind"].as_str() {
+        Some("none") => Ok(None),
+        Some("toggleCheckbox") => Ok(Some(Command::Field {
+            edit: FieldCommand::ToggleCheckbox,
+        })),
+        _ => serde_json::from_value(raw)
+            .map(Some)
+            .map_err(D::Error::custom),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum BindingKind {
+    Executable(Command),
+    Disabled(Command),
+    Hint,
+}
+
+impl BindingKind {
+    fn executable(&self) -> Option<&Command> {
+        match self {
+            Self::Executable(command) => Some(command),
+            _ => None,
+        }
+    }
+
+    fn declared(&self) -> Option<&Command> {
+        match self {
+            Self::Executable(command) | Self::Disabled(command) => Some(command),
+            Self::Hint => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
 struct KeyBinding {
-    action: KeyAction,
+    id: String,
+    kind: BindingKind,
     contexts: Vec<KeymapContext>,
     combos: Vec<KeyPattern>,
-    snippet: String,
-    dispatch: bool,
+    description: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,87 +170,92 @@ pub(crate) struct HelpEntry {
 }
 
 impl KeyBinding {
-    fn from_raw(raw: RawEntry) -> Result<Self> {
+    fn from_raw(raw: RawEntry, defaults: Option<&KeymapStore>) -> Result<Self> {
         let contexts = raw
             .contexts
             .iter()
-            .filter_map(|ctx| KeymapContext::from_str(ctx))
-            .collect::<Vec<_>>();
-        if contexts.is_empty() {
-            return Err(anyhow!("keymap entry {} must declare contexts", raw.id));
-        }
-        let action = raw.action.into_action();
-        let mut combos = Vec::with_capacity(raw.combos.len());
-        for combo in raw.combos {
-            let pattern = KeyPattern::parse(&combo)
-                .map_err(|err| anyhow!("failed to parse combo '{combo}' for {}: {err}", raw.id))?;
-            combos.push(pattern);
-        }
-        if combos.is_empty() {
-            return Err(anyhow!("keymap entry {} must declare combos", raw.id));
-        }
-        let combos_display = combos
+            .map(|ctx| {
+                KeymapContext::from_str(ctx)
+                    .ok_or_else(|| anyhow!("unknown context {ctx} in keymap entry {}", raw.id))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        anyhow::ensure!(
+            !contexts.is_empty(),
+            "keymap entry {} must declare contexts",
+            raw.id
+        );
+        let combos = raw
+            .combos
             .iter()
-            .map(|pattern| pattern.display.clone())
-            .collect::<Vec<_>>()
-            .join("/");
-        let snippet = format!("{combos_display} -> {}", raw.description);
+            .map(|combo| {
+                KeyPattern::parse(combo)
+                    .map_err(|err| anyhow!("failed to parse combo '{combo}' for {}: {err}", raw.id))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        anyhow::ensure!(
+            !combos.is_empty(),
+            "keymap entry {} must declare combos",
+            raw.id
+        );
+        let kind = match (raw.dispatch, raw.action) {
+            (true, Some(command)) => BindingKind::Executable(command),
+            (false, Some(command)) => BindingKind::Disabled(command),
+            (false, None) => defaults
+                .and_then(|defaults| defaults.bindings.iter().find(|entry| entry.id == raw.id))
+                .and_then(|entry| entry.kind.executable())
+                .filter(|action| action.is_field_edit())
+                .cloned()
+                .map_or(BindingKind::Hint, BindingKind::Executable),
+            (true, None) => BindingKind::Hint,
+        };
         Ok(Self {
-            action,
+            id: raw.id,
+            kind,
             contexts,
             combos,
-            snippet,
-            dispatch: raw.dispatch,
+            description: raw.description,
         })
     }
+}
 
-    fn classify(&self, key: &KeyEvent) -> Option<KeyAction> {
-        if !self.dispatch {
-            return None;
-        }
-        if !self.contexts.iter().any(|context| {
-            matches!(
-                context,
-                KeymapContext::Default | KeymapContext::Collection | KeymapContext::Overlay
-            )
-        }) {
-            return None;
-        }
-        self.combos
-            .iter()
-            .find(|pattern| pattern.matches(key))
-            .map(|_| self.action)
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Chord {
+    code: KeyCode,
+    modifiers: KeyModifiers,
+}
 
-    fn classify_for_contexts(
-        &self,
-        key: &KeyEvent,
-        contexts: &[KeymapContext],
-    ) -> Option<KeyAction> {
-        if !self.dispatch
-            || !self
-                .contexts
-                .iter()
-                .any(|context| contexts.contains(context))
-        {
-            return None;
+impl Chord {
+    // Terminals report Shift+Tab as either BackTab or Tab with an explicit Shift modifier.
+    fn new(code: KeyCode, modifiers: KeyModifiers) -> Self {
+        match code {
+            KeyCode::BackTab => Self {
+                code: KeyCode::Tab,
+                modifiers: modifiers | KeyModifiers::SHIFT,
+            },
+            KeyCode::Char(ch) => Self {
+                code: KeyCode::Char(ch.to_ascii_lowercase()),
+                modifiers,
+            },
+            _ => Self { code, modifiers },
         }
-        self.combos
-            .iter()
-            .find(|pattern| pattern.matches(key))
-            .map(|_| self.action)
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct KeyPattern {
-    matcher: CodeMatcher,
-    required: KeyModifiers,
-    allow_shift: bool,
+    chord: Chord,
     display: String,
 }
 
 impl KeyPattern {
+    fn accepts(&self, chord: Chord) -> bool {
+        // Character bindings allow the extra Shift emitted by some terminals for uppercase input.
+        self.chord.code == chord.code
+            && (self.chord.modifiers == chord.modifiers
+                || matches!(self.chord.code, KeyCode::Char(ch) if ch != ' ')
+                    && (self.chord.modifiers | KeyModifiers::SHIFT) == chord.modifiers)
+    }
+
     fn parse(spec: &str) -> Result<Self, String> {
         let display = spec.trim().to_string();
         if display.is_empty() {
@@ -221,192 +263,203 @@ impl KeyPattern {
         }
         let mut tokens = display
             .split('+')
-            .map(|t| t.trim())
-            .filter(|t| !t.is_empty())
+            .map(str::trim)
+            .filter(|token| !token.is_empty())
             .collect::<Vec<_>>();
-        if tokens.is_empty() {
-            return Err("combo must contain key".into());
-        }
-        let key_token = tokens.pop().unwrap();
-        let matcher = CodeMatcher::from_token(key_token)?;
-        let mut required = KeyModifiers::empty();
+        let key = tokens.pop().ok_or("combo must contain key")?;
+        let code = match key.to_lowercase().as_str() {
+            "tab" => KeyCode::Tab,
+            "backtab" => KeyCode::BackTab,
+            "space" => KeyCode::Char(' '),
+            "enter" => KeyCode::Enter,
+            "esc" | "escape" => KeyCode::Esc,
+            "left" => KeyCode::Left,
+            "right" => KeyCode::Right,
+            "up" => KeyCode::Up,
+            "down" => KeyCode::Down,
+            "home" => KeyCode::Home,
+            "end" => KeyCode::End,
+            "pageup" => KeyCode::PageUp,
+            "pagedown" => KeyCode::PageDown,
+            "delete" | "del" => KeyCode::Delete,
+            "backspace" => KeyCode::Backspace,
+            other if other.len() == 1 => KeyCode::Char(char::from(other.as_bytes()[0])),
+            _ => return Err(format!("unsupported key '{key}'")),
+        };
+        let mut modifiers = KeyModifiers::empty();
         for token in tokens {
-            match token.to_lowercase().as_str() {
-                "ctrl" | "control" => required |= KeyModifiers::CONTROL,
-                "shift" => required |= KeyModifiers::SHIFT,
-                "alt" => required |= KeyModifiers::ALT,
-                other => {
-                    return Err(format!("unsupported modifier '{other}'"));
-                }
-            }
+            modifiers |= match token.to_lowercase().as_str() {
+                "ctrl" | "control" => KeyModifiers::CONTROL,
+                "shift" => KeyModifiers::SHIFT,
+                "alt" => KeyModifiers::ALT,
+                other => return Err(format!("unsupported modifier '{other}'")),
+            };
         }
-        let allow_shift = matcher.allows_extra_shift() && !required.contains(KeyModifiers::SHIFT);
         Ok(Self {
-            matcher,
-            required,
-            allow_shift,
+            chord: Chord::new(code, modifiers),
             display,
         })
     }
 
     fn matches(&self, key: &KeyEvent) -> bool {
-        if !self.matcher.matches(&key.code) {
-            return false;
-        }
-        if !modifiers_include(key.modifiers, self.required) {
-            return false;
-        }
-        let extra = remove_modifiers(key.modifiers, self.required);
-        if self.allow_shift {
-            let tolerated = extra & !KeyModifiers::SHIFT;
-            tolerated.is_empty()
-        } else {
-            extra.is_empty()
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum CodeMatcher {
-    Literal(KeyCode),
-    Alpha(char),
-}
-
-impl CodeMatcher {
-    fn from_token(token: &str) -> Result<Self, String> {
-        let normalized = token.to_lowercase();
-        let matcher = match normalized.as_str() {
-            "tab" => CodeMatcher::Literal(KeyCode::Tab),
-            "backtab" | "shift+tab" => CodeMatcher::Literal(KeyCode::BackTab),
-            "space" => CodeMatcher::Literal(KeyCode::Char(' ')),
-            "enter" => CodeMatcher::Literal(KeyCode::Enter),
-            "esc" | "escape" => CodeMatcher::Literal(KeyCode::Esc),
-            "left" => CodeMatcher::Literal(KeyCode::Left),
-            "right" => CodeMatcher::Literal(KeyCode::Right),
-            "up" => CodeMatcher::Literal(KeyCode::Up),
-            "down" => CodeMatcher::Literal(KeyCode::Down),
-            "home" => CodeMatcher::Literal(KeyCode::Home),
-            "end" => CodeMatcher::Literal(KeyCode::End),
-            "pageup" => CodeMatcher::Literal(KeyCode::PageUp),
-            "pagedown" => CodeMatcher::Literal(KeyCode::PageDown),
-            "delete" | "del" => CodeMatcher::Literal(KeyCode::Delete),
-            "backspace" => CodeMatcher::Literal(KeyCode::Backspace),
-            other => {
-                if other.len() == 1 {
-                    CodeMatcher::Alpha(other.chars().next().unwrap())
-                } else {
-                    return Err(format!("unsupported key '{token}'"));
-                }
-            }
-        };
-        Ok(matcher)
-    }
-
-    fn matches(&self, code: &KeyCode) -> bool {
-        match (self, code) {
-            (CodeMatcher::Literal(expected), actual) => actual == expected,
-            (CodeMatcher::Alpha(expected), KeyCode::Char(actual)) => {
-                actual.to_ascii_lowercase() == *expected
-            }
-            _ => false,
-        }
-    }
-
-    fn allows_extra_shift(&self) -> bool {
-        matches!(
-            self,
-            CodeMatcher::Alpha(_) | CodeMatcher::Literal(KeyCode::BackTab)
-        )
-    }
-}
-
-impl RawAction {
-    fn into_action(self) -> KeyAction {
-        match self {
-            RawAction::Save => KeyAction::Save,
-            RawAction::Quit => KeyAction::Quit,
-            RawAction::Leave => KeyAction::Leave,
-            RawAction::ResetStatus => KeyAction::ResetStatus,
-            RawAction::TogglePopup => KeyAction::TogglePopup,
-            RawAction::EditComposite => KeyAction::EditComposite,
-            RawAction::ShowHelp => KeyAction::ShowHelp,
-            RawAction::ViewContent => KeyAction::ViewContent,
-            RawAction::ContentClose => KeyAction::ContentClose,
-            RawAction::ContentToggleSource => KeyAction::ContentToggleSource,
-            RawAction::ContentStep { delta } => KeyAction::ContentStep(delta),
-            RawAction::ContentScroll {
-                horizontal,
-                vertical,
-            } => KeyAction::ContentScroll(horizontal, vertical),
-            RawAction::ContentPage { delta } => KeyAction::ContentPage(delta),
-            RawAction::ContentZoom { delta } => KeyAction::ContentZoom(delta),
-            RawAction::ContentFit => KeyAction::ContentFit,
-            RawAction::ContentHome => KeyAction::ContentHome,
-            RawAction::ContentEnd => KeyAction::ContentEnd,
-            RawAction::HelpClose => KeyAction::HelpClose,
-            RawAction::HelpPageStep { delta } => KeyAction::HelpPageStep(delta),
-            RawAction::HelpShortcutScroll { delta } => KeyAction::HelpShortcutScroll(delta),
-            RawAction::HelpShortcutPage { delta } => KeyAction::HelpShortcutPage(delta),
-            RawAction::HelpShortcutHome => KeyAction::HelpShortcutHome,
-            RawAction::HelpShortcutEnd => KeyAction::HelpShortcutEnd,
-            RawAction::HelpErrorScroll { delta } => KeyAction::HelpErrorScroll(delta),
-            RawAction::PopupClose => KeyAction::PopupClose,
-            RawAction::PopupSelect { delta } => KeyAction::PopupSelect(delta),
-            RawAction::PopupToggle => KeyAction::PopupToggle,
-            RawAction::PopupApply => KeyAction::PopupApply,
-            RawAction::FieldStep { delta } => KeyAction::FieldStep(delta),
-            RawAction::SectionStep { delta } => KeyAction::SectionStep(delta),
-            RawAction::RootStep { delta } => KeyAction::RootStep(delta),
-            RawAction::ListAddEntry => KeyAction::ListAddEntry,
-            RawAction::ListRemoveEntry => KeyAction::ListRemoveEntry,
-            RawAction::ListMove { delta } => KeyAction::ListMove(delta),
-            RawAction::ListSelect { delta } => KeyAction::ListSelect(delta),
-            RawAction::None => KeyAction::None,
-        }
+        self.accepts(Chord::new(key.code, key.modifiers))
     }
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct KeymapStore {
-    bindings: Arc<Vec<KeyBinding>>,
+    bindings: Vec<KeyBinding>,
 }
 
 impl KeymapStore {
-    pub fn from_json(raw: &str) -> Result<Self> {
+    fn parse(raw: &str, defaults: Option<&Self>) -> Result<Self> {
         let entries: Vec<RawEntry> = serde_json::from_str(raw)?;
-        Self::from_entries(entries)
+        keymap_spec::validate_unique_ids(entries.iter().map(|entry| &entry.id))
+            .map_err(|err| anyhow!(err))?;
+        let mut bindings = Vec::new();
+        for entry in entries {
+            let mut binding = KeyBinding::from_raw(entry, defaults)?;
+            // Released maps listed Esc as resetStatus in both contexts, but the overlay closed on Esc.
+            if defaults.is_some()
+                && binding.id == "status.reset"
+                && binding.kind.executable() == Some(&Command::ResetStatus)
+                && binding.contexts.contains(&KeymapContext::Default)
+                && binding.contexts.contains(&KeymapContext::Overlay)
+                && binding
+                    .combos
+                    .iter()
+                    .any(|key| key.matches(&KeyEvent::from(KeyCode::Esc)))
+            {
+                let mut other_overlay_keys = binding.clone();
+                other_overlay_keys.contexts = vec![KeymapContext::Overlay];
+                other_overlay_keys
+                    .combos
+                    .retain(|key| !key.matches(&KeyEvent::from(KeyCode::Esc)));
+                if !other_overlay_keys.combos.is_empty() {
+                    bindings.push(other_overlay_keys);
+                }
+                binding
+                    .contexts
+                    .retain(|context| *context != KeymapContext::Overlay);
+            }
+            bindings.push(binding);
+        }
+        if let Some(defaults) = defaults {
+            for default in &defaults.bindings {
+                let Some(command) = default.kind.executable() else {
+                    continue;
+                };
+                if !(command.is_field_edit()
+                    || *command == Command::OverlayClose
+                    || default.contexts.contains(&KeymapContext::OverlayEntries))
+                    || bindings.iter().any(|binding| binding.id == default.id)
+                {
+                    continue;
+                }
+                let mut inherited = default.clone();
+                inherited.contexts.retain(|context| {
+                    !bindings.iter().any(|binding| {
+                        binding.kind.declared() == Some(command)
+                            && binding.contexts.contains(context)
+                    })
+                });
+                if !inherited.contexts.is_empty() {
+                    bindings.push(inherited);
+                }
+            }
+        }
+        Self::check_chords(&bindings)?;
+        Ok(Self { bindings })
+    }
+
+    fn check_chords(bindings: &[KeyBinding]) -> Result<()> {
+        let mut prior: Vec<(&KeyBinding, &KeyPattern)> = Vec::new();
+        for binding in bindings
+            .iter()
+            .filter(|binding| binding.kind.executable().is_some())
+        {
+            for key in &binding.combos {
+                for (other, previous_key) in &prior {
+                    if other.id != binding.id
+                        && (key.accepts(previous_key.chord) || previous_key.accepts(key.chord))
+                        && let Some(context) = binding
+                            .contexts
+                            .iter()
+                            .find(|ctx| other.contexts.contains(ctx))
+                    {
+                        anyhow::bail!(
+                            "keymap chord {} in {context:?} conflicts between {} and {}",
+                            key.display,
+                            other.id,
+                            binding.id
+                        );
+                    }
+                }
+                prior.push((binding, key));
+            }
+        }
+        Ok(())
+    }
+
+    /// A flat file replaces editor and modal bindings. Absent field and overlay-entry edits inherit
+    /// defaults. An identical ID replaces the entire default row; a different ID rebinding the
+    /// same action replaces it only in the listed contexts. Released informational field IDs
+    /// recover their semantic edit by exact ID. Unrecognized informational rows remain hints.
+    pub fn from_json(raw: &str) -> Result<Self> {
+        Self::parse(raw, Some(&default_store()))
     }
 
     pub fn builtin() -> Self {
-        Self::from_json(keymap_source!()).expect("invalid keymap/default.keymap.json")
+        Self::parse(DEFAULT_JSON, None).expect("invalid built-in keymap")
     }
 
-    fn from_entries(entries: Vec<RawEntry>) -> Result<Self> {
-        keymap_spec::validate_unique_ids(entries.iter().map(|entry| entry.id.as_str()))
-            .map_err(|err| anyhow!(err))?;
-        let mut bindings = Vec::with_capacity(entries.len());
-        for entry in entries {
-            bindings.push(KeyBinding::from_raw(entry)?);
+    pub(crate) fn validate_hosts(&self, hosts: &HostCommands) -> Result<()> {
+        for binding in &self.bindings {
+            if let Some(Command::Host { name }) = binding.kind.declared() {
+                anyhow::ensure!(
+                    !binding.contexts.iter().any(|c| matches!(
+                        c,
+                        KeymapContext::Help
+                            | KeymapContext::Popup
+                            | KeymapContext::Content
+                            | KeymapContext::OverlayEntries
+                    )),
+                    "host command {name} requires a focused field context"
+                );
+
+                anyhow::ensure!(
+                    hosts.get(name).is_some(),
+                    "keymap entry {} refers to an unregistered host command {name}",
+                    binding.id
+                );
+            }
         }
-        Ok(Self {
-            bindings: Arc::new(bindings),
+        Ok(())
+    }
+
+    pub(crate) fn command(&self, key: &KeyEvent, contexts: &[KeymapContext]) -> Option<&Command> {
+        contexts.iter().find_map(|context| {
+            self.bindings
+                .iter()
+                .find(|binding| {
+                    binding.kind.executable().is_some()
+                        && binding.contexts.contains(context)
+                        && binding.combos.iter().any(|combo| combo.matches(key))
+                })
+                .and_then(|binding| binding.kind.executable())
         })
     }
 
-    pub fn classify(&self, key: &KeyEvent) -> Option<KeyAction> {
-        self.bindings
-            .iter()
-            .find_map(|binding| binding.classify(key))
-    }
-
-    pub fn classify_for_contexts(
+    pub(crate) fn field_edit(
         &self,
         key: &KeyEvent,
         contexts: &[KeymapContext],
-    ) -> Option<KeyAction> {
-        self.bindings
-            .iter()
-            .find_map(|binding| binding.classify_for_contexts(key, contexts))
+    ) -> Option<FieldCommand> {
+        match self.command(key, contexts) {
+            Some(Command::Field { edit }) => Some(*edit),
+            Some(_) => None,
+            None => literal(key, contexts),
+        }
     }
 
     pub fn help_text(&self, context: KeymapContext) -> Option<String> {
@@ -414,12 +467,14 @@ impl KeymapStore {
     }
 
     pub fn help_text_for_contexts(&self, contexts: &[KeymapContext]) -> Option<String> {
-        let snippets = self
-            .help_entries_for_contexts(contexts)
-            .into_iter()
-            .map(|entry| format!("{} -> {}", entry.keys, entry.action))
-            .collect::<Vec<_>>();
-        (!snippets.is_empty()).then(|| snippets.join(" • "))
+        let entries = self.help_entries_for_contexts(contexts);
+        (!entries.is_empty()).then(|| {
+            entries
+                .iter()
+                .map(|entry| format!("{} -> {}", entry.keys, entry.action))
+                .collect::<Vec<_>>()
+                .join(" • ")
+        })
     }
 
     pub(crate) fn help_entries(&self, context: KeymapContext) -> Vec<HelpEntry> {
@@ -427,46 +482,50 @@ impl KeymapStore {
     }
 
     pub(crate) fn help_entries_for_contexts(&self, contexts: &[KeymapContext]) -> Vec<HelpEntry> {
-        let captures: Vec<_> = self
-            .bindings
-            .iter()
-            .filter(|binding| {
-                binding.contexts.iter().any(|context| {
-                    contexts.contains(context)
-                        && matches!(
-                            context,
-                            KeymapContext::MultilineInput | KeymapContext::RangeInput
-                        )
-                })
-            })
-            .flat_map(|binding| &binding.combos)
-            .collect();
-        self.bindings
-            .iter()
-            .filter(|binding| {
-                contexts
-                    .iter()
-                    .any(|context| binding.contexts.contains(context))
-            })
-            .filter_map(|binding| {
-                let keys = binding
-                    .combos
-                    .iter()
-                    .filter(|pattern| !binding.dispatch || !captures.contains(pattern))
-                    .map(|pattern| pattern.display.as_str())
-                    .collect::<Vec<_>>()
-                    .join("/");
-                if keys.is_empty() {
-                    return None;
-                }
-                let action = binding
-                    .snippet
-                    .split_once("->")
-                    .map_or("", |(_, action)| action.trim())
-                    .to_string();
-                Some(HelpEntry { keys, action })
+        self.active_bindings(contexts)
+            .into_iter()
+            .map(|(binding, keys)| HelpEntry {
+                keys: keys.join("/"),
+                action: binding.description.clone(),
             })
             .collect()
+    }
+
+    pub(crate) fn first_key(&self, command: &Command, contexts: &[KeymapContext]) -> Option<&str> {
+        self.active_bindings(contexts)
+            .into_iter()
+            .find(|(b, _)| b.kind.executable() == Some(command))
+            .map(|(_, keys)| keys[0])
+    }
+
+    fn active_bindings(&self, contexts: &[KeymapContext]) -> Vec<(&KeyBinding, Vec<&str>)> {
+        let mut seen: Vec<&KeyPattern> = Vec::new();
+        let mut entries = Vec::new();
+        // Explicit informational rows may describe host-side UI. They never shadow an editor command.
+        for hints in [false, true] {
+            for context in contexts {
+                for binding in self.bindings.iter().filter(|b| {
+                    b.contexts.contains(context)
+                        && if hints {
+                            matches!(b.kind, BindingKind::Hint)
+                        } else {
+                            b.kind.executable().is_some()
+                        }
+                }) {
+                    let mut keys = Vec::new();
+                    for key in &binding.combos {
+                        if !seen.iter().any(|previous| previous.accepts(key.chord)) {
+                            seen.push(key);
+                            keys.push(key.display.as_str());
+                        }
+                    }
+                    if !keys.is_empty() {
+                        entries.push((binding, keys));
+                    }
+                }
+            }
+        }
+        entries
     }
 }
 
@@ -475,14 +534,6 @@ static DEFAULT_STORE: LazyLock<Arc<KeymapStore>> =
 
 pub(crate) fn default_store() -> Arc<KeymapStore> {
     DEFAULT_STORE.clone()
-}
-
-fn modifiers_include(actual: KeyModifiers, required: KeyModifiers) -> bool {
-    actual.contains(required)
-}
-
-fn remove_modifiers(actual: KeyModifiers, required: KeyModifiers) -> KeyModifiers {
-    KeyModifiers::from_bits_truncate(actual.bits() & !required.bits())
 }
 
 fn default_dispatch() -> bool {

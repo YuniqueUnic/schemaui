@@ -1,4 +1,4 @@
-use crossterm::event::KeyEvent;
+use crate::tui::app::commands::FieldCommand;
 use serde_json::Value;
 
 use super::helpers::OverlayContext;
@@ -30,10 +30,10 @@ pub(crate) trait FieldComponent: FieldComponentClone + std::fmt::Debug {
     fn display_value_with_limit(&self, schema: &FieldSchema, _max_visible: usize) -> String {
         self.display_value(schema)
     }
-    fn handle_key(&mut self, schema: &FieldSchema, key: &KeyEvent) -> bool {
-        let _ = (schema, key);
+    fn edit(&mut self, _schema: &FieldSchema, _edit: FieldCommand) -> bool {
         false
     }
+
     fn seed_value(&mut self, schema: &FieldSchema, value: &Value);
     fn current_value(&self, schema: &FieldSchema) -> Result<Option<Value>, FieldCoercionError>;
     fn cursor_offset(&self, _schema: &FieldSchema) -> Option<usize> {

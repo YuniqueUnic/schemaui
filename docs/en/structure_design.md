@@ -17,8 +17,8 @@ and as a checklist when changing the pipeline.
 4. **Full diagnostics** – input and output errors are accumulated (CLI +
    runtime) before being surfaced so users see everything they need to fix in
    one pass.
-5. **Keyboard-centric UX** – every action maps to a `KeyAction` →
-   `CommandDispatch` chain, keeping navigation, overlays, and popups consistent.
+5. **Keyboard input** – the active field, editor, or modal resolves each
+   shortcut to a command. Root and nested editors share the same dispatch.
 
 ## 2. Data Ingestion & I/O Layer
 
@@ -129,30 +129,11 @@ File: `src/tui/app/validation.rs` + `tui::state::reducers`.
 
 ## 6. Runtime & Presentation Layering
 
-- **Input handling** – `app::input::InputRouter` classifies `KeyEvent`s into
-  semantic `KeyAction`s (field step, section step, root step, popup toggle, list
-  operations, overlay edit, save/quit). `KeyBindingMap` converts the action into
-  a `CommandDispatch::{Form, App, Input}`. Custom bindings can be injected
-  through `UiOptions`.
-- **Keymap pipeline** – Introduces `keymap/default.keymap.json`, parsed by
-  `app::keymap` once via `once_cell::sync::Lazy`. Each entry contains:
-  - `id` + `description` for docs/help text.
-  - `contexts`: any of `default`, `collection`, `overlay`, `help`, `text`,
-    `numeric`. These map to `KeymapContext` so footer/help rendering can combine
-    app-level hints with focused-field editor hints.
-  - `dispatch`: optional, defaults to `true`; `false` marks a help-only entry
-    that is rendered in footer/help UI but never intercepts the real key event.
-  - `action`: tagged object (`Save`, `FieldStep { delta }`,
-    `ListMove { delta }`, etc.) that deserializes directly into `KeyAction`.
-  - `combos`: textual shortcuts (e.g., `"Ctrl+Shift+Tab"`). Tokens are parsed
-    into `KeyPattern`s (required modifiers + code matcher). Letter combos
-    implicitly tolerate `Shift` unless the pattern already requires it; named
-    keys now also cover `Home`, `End`, `Backspace`, and `Delete`.
-    `InputRouter::classify` now defers entirely to `keymap::classify_key`, and
-    the overlay/status modules pull help text from the same dataset,
-    guaranteeing DRY docs + UI. Adding a shortcut therefore only requires
-    editing the JSON file (and optionally `KeyBindingMap` if a brand new
-    `KeyAction` is introduced).
+- **Input and commands** – `KeymapStore` resolves the active modal or field
+  binding. Root and nested editors share one dispatcher. Field components
+  receive semantic edits. Custom Rust callbacks receive the focused field
+  pointer and its optional value.
+  [Runnable example](../../examples/host_command.rs)
 - **App runtime** – `app::runtime::App` maintains:
   - `FormState` and the compiled validator
   - `StatusLine` (dirty flag, help text, diagnostic count)
@@ -176,7 +157,7 @@ File: `src/tui/app/validation.rs` + `tui::state::reducers`.
 KeyEvent (crossterm)
     │
     ▼
-InputRouter::classify ─▶ KeyAction ─▶ KeyBindingMap ─▶ CommandDispatch
+KeyEvent ─▶ KeymapStore::command ─▶ active editor or modal
                                                           │
                                                           ▼
                                                   app::runtime::App
@@ -188,10 +169,7 @@ InputRouter::classify ─▶ KeyAction ─▶ KeyBindingMap ─▶ CommandDispat
                                                   presentation::draw
 ```
 
-- `InputRouter` defers to `keymap::classify_key`, keeping the key matrix in
-  JSON.
-- `KeyBindingMap` translates semantic actions into either `FormCommand` (mutate
-  `FormState`) or `AppCommand` (popups, overlays, status, quit/save).
+- The active keymap supplies the command and its matching help entry.
 - `App::handle_key` routes all side effects before scheduling the next
   `presentation::draw` call.
 
@@ -206,7 +184,7 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
                           ▼
                    overlay FormState + StatusLine
                           │
-        (InputRouter + KeyBindingMap reused inside overlay)
+        (shared command dispatch in the nested editor)
                           │
                           ▼
                       Ctrl+S ──▶ save_active_overlay (stay open)
@@ -218,10 +196,9 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
 - Overlays spawn their own `FormState` and optional list panel metadata while
   reusing the global validator via `jsonschema::validator_for` scoped to the
   nested schema.
-- Help text is sourced through the same keymap dataset, including modal `Help`
-  bindings for the overlay itself plus help-only `TextInput` / `NumericInput`
-  contexts for focused editors, so footer messaging stays synchronized without
-  swallowing raw text input.
+- Help and the footer list the shortcuts available to the focused field or
+  modal. Printable characters and bracketed paste enter the active field through
+  its text input path.
 - `App` now owns `overlay_stack: Vec<CompositeEditorOverlay>`; `Ctrl+E` pushes a
   new level, `Esc` / `Ctrl+Q` pops only the top overlay, and `Ctrl+S` saves the
   focused overlay without collapsing the stack. Titles include the overlay level
@@ -241,7 +218,7 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
 | Exit        | `Ctrl+Q`                                                                       | Save & Exit                                 |
 | Exit        | `Ctrl+C`                                                                       | Exit without saving                         |
 
-Every shortcut runs through `InputRouter` so overlay and main views behave
+Every shortcut uses the active keymap so overlay and main views behave
 identically unless explicitly overridden.
 
 ## 8. CLI Flow (schemaui-cli)

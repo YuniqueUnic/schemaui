@@ -11,7 +11,7 @@ use ratatui::{
 use crate::ui_ast::RichContent;
 
 use super::{
-    app::input::KeyAction,
+    app::commands::Command,
     text::{countdown_label, wrap_preserving_spaces},
 };
 
@@ -164,7 +164,7 @@ impl ContentViewer {
         }
     }
 
-    pub fn navigate(&mut self, action: KeyAction) {
+    pub fn navigate(&mut self, action: Command) {
         if let ContentMode::Image { preview: image, .. } = &mut self.mode {
             image.navigate(action);
             return;
@@ -178,16 +178,16 @@ impl ContentViewer {
             return;
         };
         match action {
-            KeyAction::ContentScroll(_, delta) => {
-                *scroll = scroll.saturating_add_signed(delta as isize).min(max)
-            }
-            KeyAction::ContentPage(delta) => {
+            Command::ContentScroll {
+                vertical: delta, ..
+            } => *scroll = scroll.saturating_add_signed(delta as isize).min(max),
+            Command::ContentPage { delta } => {
                 *scroll = scroll
                     .saturating_add_signed((delta as isize).saturating_mul(height as isize))
                     .min(max)
             }
-            KeyAction::ContentHome => *scroll = 0,
-            KeyAction::ContentEnd => *scroll = max,
+            Command::ContentHome => *scroll = 0,
+            Command::ContentEnd => *scroll = max,
             _ => {}
         }
     }

@@ -9,7 +9,7 @@
 - 安全地扩展/重构 TUI、浮层或键绑定。
 - 向其他团队成员解释这些概念。
 
-内容反映了`src/tui`和`keymap/default.keymap.json`下的**当前代码库**。
+内容反映了`src/tui`和`keymap/`下的**当前代码库**。
 
 ---
 
@@ -334,7 +334,7 @@ pub struct OverlayState {
                           ▼
                    浮层 FormState + StatusLine
                           │
-        （InputRouter + Keymap 在浮层内复用）
+        （主编辑器和浮层共享命令分发）
                           │
                           ▼
                      Ctrl+S ──▶ save_active_overlay（保持打开）
@@ -400,126 +400,29 @@ fn handle_help_overlay_key(&mut self, key: &KeyEvent) -> bool {
 
 ---
 
-## 3. 键位映射模型与上下文
+## 3. 键表、焦点与命令
 
-键位映射在 JSON 中定义并在启动时解析。
-
-**关键代码：**
-
-- `keymap/default.keymap.json` – 键位映射数据
-- `src/tui/app/keymap.rs` – 解析，`KeymapContext`, `KeymapStore`
-- `src/tui/app/options.rs` – 接入`UiOptions`
-- `src/tui/app/input.rs` – `KeyAction`, `KeyBindingMap`, `InputRouter`
-
-### 3.1 JSON 结构
-
-`default.keymap.json`中的每个条目如下所示：
+`keymap/` 按上下文保存内置绑定。Cargo 构建将各文件合并为终端使用的扁平 JSON
+数组，并生成两份 README
+的快捷键表。每行声明标识、上下文、组合键、动作和帮助文字。
 
 ```json
 {
-  "id": "list.move.up",
-  "description": "Move entry up",
-  "contexts": ["collection", "overlay"],
-  "dispatch": true,
-  "action": { "kind": "listMove", "delta": -1 },
-  "combos": ["Ctrl+Up"]
+  "id": "field.text.delete.word",
+  "contexts": ["text"],
+  "combos": ["Ctrl+W"],
+  "action": { "kind": "field", "edit": "deleteWord" },
+  "description": "删除前一个单词"
 }
 ```
 
-字段：
+`KeymapStore`
+把组合键编译为匹配规则，依次检查焦点字段、所在编辑器和默认上下文。弹窗、帮助和内容查看器各自处理自己的按键。实际命中的绑定同时决定执行命令和帮助文字，禁用的绑定不占用按键。普通字符和整段粘贴直接进入焦点字段。
 
-- `id` – 绑定的稳定标识符（用于文档/日志）。
-- `description` – 帮助消息中使用的人类可读文本。
-- `contexts` –
-  语义范围（`"default"`、`"collection"`、`"overlay"`、`"help"`、`"text"`、`"numeric"`）。
-- `dispatch` – 可选；为 `false`
-  时表示该条目只用于帮助展示，不能拦截真实按键输入。
-- `action` – 标记联合，反序列化为`RawAction` → `KeyAction`。
-- `combos` – 文本组合列表（例如`"Ctrl+Shift+Tab"`）。
-
-`KeymapStore`解析这些条目，将其转换为带有解析后`KeyPattern`的`KeyBinding`实例，并公开两个主要
-API：
-
-```rust
-pub fn classify(&self, key: &KeyEvent) -> Option<KeyAction>;
-pub fn help_text(&self, context: KeymapContext) -> Option<String>;
-```
-
-### 3.2 键位映射上下文
-
-`KeymapContext`表示帮助文本的语义组：
-
-```rust
-pub enum KeymapContext {
-    Default,
-    Collection,
-    Overlay,
-    Help,
-    TextInput,
-    NumericInput,
-}
-```
-
-它们**不**用于过滤哪些键触发；相反，它们：
-
-- 决定哪些贡献到页脚帮助字符串。
-- 驱动哪些绑定出现在帮助浮层的每一页中。
-- 允许把字段编辑提示也收敛到同一个 JSON 数据源里，而不会劫持真实输入。
-
-运行时会根据焦点选择一个或多个上下文：
-
-```rust
-fn current_help_text(&self) -> Option<String> {
-    if !self.options.show_help { return None; }
-    let contexts = self.current_help_contexts();
-    self.keymap_store.help_text_for_contexts(&contexts)
-}
-```
-
-语义含义：
-
-- **Default** – 不在特殊列表上下文中且不在浮层内部时的应用级导航和编辑。
-- **Collection** –
-  在主页面聚焦集合类字段时的列表操作（添加/移除/选择/移动条目）。
-- **Overlay** – 在任何浮层内部时的操作（包括浮层内集合的列表操作）。
-- **Help** – 帮助浮层自身的模态操作，例如关闭、翻页、滚动
-  shortcuts，以及横向滚动错误消息。
-- **TextInput** – `string` / `json` 文本编辑的 help-only
-  提示（`Left/Right`、`Home/End`、删除、undo/redo、`Ctrl+W`）。
-- **NumericInput** – `integer` / `number` 编辑器的 help-only 提示（`Left/Right`
-  stepper、`Shift+Left/Right` fast-stepper、删除、undo/redo）。
-
-### 3.3 从 KeyEvent 到 AppCommand/FormCommand
-
-事件流（简化）：
-
-```text
-KeyEvent (crossterm)
-    │
-    ▼
-InputRouter::classify
-    │  使用 KeymapStore::classify（KeyPattern 匹配）
-    ▼
-KeyAction
-    │
-    ▼
-KeyBindingMap::resolve
-    │
-    ▼
-CommandDispatch::{Form(FormCommand), App(AppCommand)}
-    │
-    ├─ FormCommand  → FormEngine & FormState
-    └─ AppCommand   → App::handle_app_command / handle_overlay_app_command
-```
-
-区别：
-
-- `FormCommand` – 修改`FormState`（焦点变化、值编辑、列表操作）。
-- `AppCommand` – 控制浮层、弹出窗口、保存/退出、帮助浮层等。
-
-由于上下文**仅**影响帮助，分类管道保持简单且可预测。
-
----
+主表单和嵌套编辑器都通过 `runtime/input.rs`
+分发命令。字段组件执行删除前一个词、调整数值等具体编辑。Rust 宿主可用
+`UiOptions::with_host_command`
+注册命令，接收当前编辑器文档中的字段指针和值。替换先经过字段表示与当前校验器，成功后才写回。[可运行的宿主示例](../../examples/host_command.rs)
 
 ## 4. 概念 → 代码 → 键位映射映射
 
@@ -544,57 +447,11 @@ CommandDispatch::{Form(FormCommand), App(AppCommand)}
 
 本节提供了典型 TUI 更改的具体、非详尽检查清单。
 
-### 5.1 添加或更改键绑定
+### 5.1 添加或更改快捷键
 
-1. **添加或更新** `keymap/default.keymap.json`中的条目：
-
-   ```json
-   {
-     "id": "help.toggle",
-     "description": "Toggle help overlay",
-     "contexts": ["default", "collection", "overlay"],
-     "action": { "kind": "showHelp" },
-     "combos": ["Ctrl+?"]
-   }
-   ```
-
-2. **确保** `RawAction` → `KeyAction`映射支持该操作（`src/tui/app/keymap.rs`）：
-
-   ```rust
-   #[serde(tag = "kind", rename_all = "camelCase")]
-   enum RawAction {
-       Save,
-       Quit,
-       ResetStatus,
-       TogglePopup,
-       EditComposite,
-       ShowHelp,
-       // ...
-   }
-
-   impl RawAction {
-       fn into_action(self) -> KeyAction {
-           match self {
-               RawAction::ShowHelp => KeyAction::ShowHelp,
-               // ...
-           }
-       }
-   }
-   ```
-
-3. **映射**
-   `KeyAction`到`CommandDispatch`于`KeyBindingMap::resolve`（`src/tui/app/input.rs`）：
-
-   ```rust
-   KeyAction::ShowHelp => self
-       .bindings
-       .get(&KeyActionDiscriminant::ShowHelp)
-       .cloned()
-       .unwrap_or(CommandDispatch::App(AppCommand::ShowHelp)),
-   ```
-
-4. **处理**
-   `AppCommand`于`App::handle_app_command`或`handle_overlay_app_command`（`src/tui/app/runtime/mod.rs`）。
+修改 `keymap/` 中归属该上下文的文件。已有动作可直接引用。新增内置字段操作时，在
+`src/tui/app/commands.rs`
+声明语义编辑，并在字段组件中实现。应用特有的操作可以注册为宿主命令。检查主表单和嵌套编辑器显示的帮助及保存的数据。[命令流程测试](../../src/tests/tui/app/command_journeys.rs)
 
 ### 5.2 添加新的基于浮层的编辑器
 

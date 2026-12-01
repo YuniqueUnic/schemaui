@@ -14,8 +14,8 @@
    层解析一次，在表示代码中不再重复解析。
 4. **完整诊断** – 输入和输出错误在（CLI +
    运行时）中累积，然后才显示给用户，以便用户在一次性看到所有需要修复的内容。
-5. **键盘为中心的 UX** – 每个操作都映射到 `KeyAction` → `CommandDispatch`
-   链，保持导航、覆盖层和弹出窗口的一致性。
+5. **键盘输入** –
+   当前字段、编辑器或浮层按焦点将快捷键解析为命令。主编辑器和嵌套编辑器使用相同的分发逻辑。
 
 ## 2. 数据接收与 I/O 层
 
@@ -113,27 +113,8 @@ schema 而不是遇到未定义的行为。
 
 ## 6. 运行时与表示分层
 
-- **输入处理** – `app::input::InputRouter` 将 `KeyEvent` 分类为语义
-  `KeyAction`（字段步进、部分步进、根步进、弹出窗口切换、列表操作、覆盖层编辑、保存/退出）。`KeyBindingMap`
-  将操作转换为 `CommandDispatch::{Form, App, Input}`。可以通过 `UiOptions`
-  注入自定义绑定。
-- **键映射管道** – 引入 `keymap/default.keymap.json`，由 `app::keymap` 通过
-  `once_cell::sync::Lazy` 解析一次。每个条目包含：
-  - `id` + `description` 用于文档/帮助文本。
-  - `contexts`：`default`、`collection`、`overlay`、`help`、`text`、`numeric`
-    中的任意一个。这些映射到
-    `KeymapContext`，以便页脚/帮助浮层可以组合应用级提示和当前字段编辑提示。
-  - `dispatch`：可选，默认 `true`；为 `false`
-    时表示该条目只用于帮助展示，不会拦截真实按键事件。
-  - `action`：标记对象（`Save`、`FieldStep { delta }`、`ListMove { delta }`
-    等），直接反序列化为 `KeyAction`。
-  - `combos`：文本快捷方式（例如 `"Ctrl+Shift+Tab"`）。令牌被解析为
-    `KeyPattern`（必需的修饰符 + 代码匹配器）。字母组合隐式容忍
-    `Shift`，除非模式已经需要它；命名按键也覆盖
-    `Home`、`End`、`Backspace`、`Delete`。`InputRouter::classify` 现在完全委托给
-    `keymap::classify_key`，覆盖层/状态模块从同一数据集中提取帮助文本，保证 DRY
-    文档 + UI。因此，添加快捷方式只需要编辑 JSON 文件（如果引入全新的
-    `KeyAction`，可选地编辑 `KeyBindingMap`）。
+- **输入和命令** – `KeymapStore`
+  按弹层或字段上下文匹配按键。主表单与嵌套编辑器使用同一个分发函数，字段组件接收语义编辑。宿主回调接收焦点字段的指针及可选值。[可运行的示例](../../examples/host_command.rs)
 - **App 运行时** – `app::runtime::App` 维护：
   - `FormState` 和编译的验证器
   - `StatusLine`（脏标志、帮助文本、诊断计数）
@@ -155,7 +136,7 @@ schema 而不是遇到未定义的行为。
 KeyEvent (crossterm)
     │
     ▼
-InputRouter::classify ─▶ KeyAction ─▶ KeyBindingMap ─▶ CommandDispatch
+KeyEvent ─▶ KeymapStore::command ─▶ active editor or modal
                                                           │
                                                           ▼
                                                   app::runtime::App
@@ -167,9 +148,7 @@ InputRouter::classify ─▶ KeyAction ─▶ KeyBindingMap ─▶ CommandDispat
                                                   presentation::draw
 ```
 
-- `InputRouter` 委托给 `keymap::classify_key`，将键矩阵保留在 JSON 中。
-- `KeyBindingMap` 将语义操作转换为 `FormCommand`（变更 `FormState`）或
-  `AppCommand`（弹出窗口、覆盖层、状态、退出/保存）。
+- 当前键表提供执行命令和对应的帮助条目。
 - `App::handle_key` 在安排下一次 `presentation::draw` 调用之前路由所有副作用。
 
 ### 6.2 覆盖层生命周期
@@ -183,7 +162,7 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
                           ▼
                    overlay FormState + StatusLine
                           │
-        (InputRouter + KeyBindingMap reused inside overlay)
+        (shared command dispatch in the nested editor)
                           │
                           ▼
                       save/quit ──▶ close_composite_editor(commit)
@@ -191,10 +170,7 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
 
 - 覆盖层生成自己的 `FormState` 和可选的列表面板元数据，同时通过
   `jsonschema::validator_for` 重用全局验证器，该验证器作用于嵌套 schema。
-- 帮助文本通过同一份 keymap 数据获取；除了聚焦到 `string/json` 或
-  `integer/number` 编辑器时附加的 help-only `TextInput` / `NumericInput`
-  提示之外，帮助浮层自身的关闭/翻页/滚动操作也来自 `help`
-  context，因此页脚消息可以保持同步而不吞掉原始文本输入。
+- 帮助和页脚列出当前字段或浮层中有效的快捷键。可打印字符和整段粘贴由当前字段的文本输入逻辑处理。
 
 ## 7. 快捷键参考
 
@@ -210,8 +186,7 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
 | 退出     | `Ctrl+Q`                                   | 保存并退出                     |
 | 退出     | `Ctrl+C`                                   | 不保存退出                     |
 
-每个快捷键都通过 `InputRouter`
-运行，因此覆盖层和主视图的行为相同，除非明确覆盖。
+主编辑器和嵌套编辑器优先匹配当前字段的绑定，然后查找编辑器和全局绑定。弹窗只使用对应的快捷键表。
 
 ## 8. CLI 流程（schemaui-cli）
 

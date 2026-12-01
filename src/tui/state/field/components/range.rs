@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crate::tui::app::commands::FieldCommand;
 use serde_json::Value;
 
 use crate::tui::{
@@ -53,35 +53,28 @@ impl FieldComponent for RangeComponent {
         )
     }
 
-    fn handle_key(&mut self, _schema: &FieldSchema, key: &KeyEvent) -> bool {
-        if matches!(key.code, KeyCode::Up | KeyCode::Down)
-            && key.modifiers.intersects(
-                crossterm::event::KeyModifiers::CONTROL | crossterm::event::KeyModifiers::ALT,
-            )
-        {
-            return false;
-        }
-        match key.code {
-            KeyCode::Up => {
-                self.active = 0;
-                true
-            }
-            KeyCode::Down => {
-                self.active = 1;
+    fn edit(&mut self, _schema: &FieldSchema, edit: FieldCommand) -> bool {
+        match edit {
+            FieldCommand::LowerEndpoint | FieldCommand::UpperEndpoint => {
+                self.active = usize::from(edit == FieldCommand::UpperEndpoint);
                 true
             }
             _ => {
                 let previous = self.endpoints[self.active].clone();
-                let handled = self.endpoints[self.active].handle_key(&self.scalar, key);
-                if matches!(key.code, KeyCode::Left | KeyCode::Right)
-                    && let (Ok(Some(lower)), Ok(Some(upper))) = (
-                        self.endpoints[0].current_value(&self.scalar),
-                        self.endpoints[1].current_value(&self.scalar),
-                    )
-                    && lower
-                        .as_f64()
-                        .zip(upper.as_f64())
-                        .is_some_and(|(a, b)| a > b)
+                let handled = self.endpoints[self.active].edit(&self.scalar, edit);
+                if matches!(
+                    edit,
+                    FieldCommand::Decrement
+                        | FieldCommand::Increment
+                        | FieldCommand::DecrementFast
+                        | FieldCommand::IncrementFast
+                ) && let (Ok(Some(lower)), Ok(Some(upper))) = (
+                    self.endpoints[0].current_value(&self.scalar),
+                    self.endpoints[1].current_value(&self.scalar),
+                ) && lower
+                    .as_f64()
+                    .zip(upper.as_f64())
+                    .is_some_and(|(a, b)| a > b)
                 {
                     self.endpoints[self.active] = previous;
                     return false;

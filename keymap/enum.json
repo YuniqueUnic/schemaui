@@ -1,0 +1,34 @@
+[
+  {
+    "id": "field.enum.prev",
+    "description": "Previous enum option",
+    "descriptionZh": "上一个枚举选项",
+    "contexts": [
+      "enum"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "previous"
+    },
+    "combos": [
+      "Up",
+      "Left"
+    ]
+  },
+  {
+    "id": "field.enum.next",
+    "description": "Next enum option",
+    "descriptionZh": "下一个枚举选项",
+    "contexts": [
+      "enum"
+    ],
+    "action": {
+      "kind": "field",
+      "edit": "next"
+    },
+    "combos": [
+      "Down",
+      "Right"
+    ]
+  }
+]

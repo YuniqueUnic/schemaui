@@ -1,0 +1,16 @@
+[
+  {
+    "id": "overlay.close",
+    "description": "Close the current editor",
+    "descriptionZh": "关闭当前编辑器",
+    "contexts": [
+      "overlay"
+    ],
+    "action": {
+      "kind": "overlayClose"
+    },
+    "combos": [
+      "Esc"
+    ]
+  }
+]

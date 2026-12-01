@@ -7,29 +7,10 @@ use crate::tui::app::runtime::overlay::state::{
 use crate::tui::model::{CompositeMode, FieldKind};
 use crate::tui::state::FieldState;
 use crate::tui::state::field::components::CompositeSelectorView;
-use crossterm::event::KeyEvent;
 
 use super::{
     MSG_FOCUS_COMPOSITE_BEFORE_EDITING, MSG_NO_FIELD_SELECTED, MSG_SELECT_VARIANT_BEFORE_EDIT,
 };
-
-pub(super) fn overlay_field_input_result(
-    editor: &mut CompositeEditorOverlay,
-    event: &KeyEvent,
-) -> Option<(String, String, String)> {
-    let field_label = editor.field_label().to_string();
-    if let Some(field) = editor.form_state_mut().focused_field_mut()
-        && field.handle_key(event)
-    {
-        Some((
-            field_label,
-            field.schema.display_label(),
-            field.schema.pointer.clone(),
-        ))
-    } else {
-        None
-    }
-}
 
 impl App {
     pub(crate) fn try_open_composite_editor(&mut self) {
@@ -56,7 +37,7 @@ impl App {
         };
         if field.is_composite_list() && field.composite_list_selected_index().is_none() {
             self.status
-                .set_raw("Collection is empty; use Ctrl+N to add an entry.");
+                .set_raw("The collection is empty. Add an entry first.");
             return;
         }
         let component_context = field.overlay_context();

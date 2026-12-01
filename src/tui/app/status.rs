@@ -3,7 +3,7 @@ pub struct StatusLine {
     message: String,
 }
 
-pub const READY_STATUS: &str = "Ready. Press Ctrl+S to validate and save.";
+pub const READY_STATUS: &str = "Ready for input";
 
 impl Default for StatusLine {
     fn default() -> Self {
@@ -43,7 +43,7 @@ impl StatusLine {
     }
 
     pub fn pending_exit(&mut self) {
-        self.message = "Exit without saving? Press Ctrl+C to confirm.".to_string();
+        self.message = "Exit without saving? Repeat the command to confirm.".to_string();
     }
 
     pub fn message(&self) -> &str {
