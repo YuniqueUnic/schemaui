@@ -37,7 +37,7 @@ tui = ["dep:crossterm", "dep:ratatui", "dep:unicode-width"]
 # Native SVG rasterisation and pixel graphics protocols. Source viewing
 # remains available with the lightweight `tui` feature alone.
 tui-images = ["tui", "rich", "dep:ratatui-image", "dep:resvg"]
-web = ["dep:include_dir", "dep:axum", "dep:tokio"]
+web = ["dep:include_dir", "dep:axum", "dep:tokio", "dep:getrandom"]
 web-types = ["dep:ts-rs"]
 # Exposes `wasm_core`, the pure orchestration layer the `schemaui-wasm` crate
 # binds to JS. No new dependencies: it is a visibility marker, the same role
@@ -101,6 +101,7 @@ ammonia = { version = "4", optional = true }
 mermaid-rs-renderer = { version = "0.3", default-features = false, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = { version = "0.3", optional = true }
 ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"], optional = true }
 cap-std = { version = "4", optional = true }
 url = { version = "2", optional = true }

@@ -125,6 +125,9 @@ export function RichSurface({
     return <SourceFallback content={content} variant={variant} />;
   }
   if (asset.kind === "failed") {
+    if (content.type === "image" && asset.image_error?.kind === "remote_disabled") {
+      return <SourceFallback content={content} variant={variant} remoteDisabled />;
+    }
     if (variant === "mini" && content.type !== "image") return null;
     return (
       <div
@@ -165,7 +168,7 @@ function imageMedia(asset: Extract<RichAsset, { kind: "image" }>): FigureMedia |
   const { mime, width, height, data } = asset;
   if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mime)) return null;
   const valid = data.kind === "url"
-    ? /^\/api\/v1\/assets\/[0-9a-f]{16}$/.test(data.value)
+    ? /^\/api\/v1\/assets\/[0-9a-f]{32}\/[0-9a-f]{16}$/.test(data.value)
     : data.kind === "inline" && data.value.startsWith(`data:${mime};base64,`);
   return valid ? { kind: "image", url: data.value, mime, width, height } : null;
 }
@@ -371,14 +374,17 @@ function FailedMessage({ message }: { message: string }) {
 function SourceFallback({
   content,
   variant,
+  remoteDisabled = false,
 }: {
   content: RichContent;
   variant: RichVariant;
+  remoteDisabled?: boolean;
 }) {
   const { t } = useI18n();
   if (content.type === "image") {
     const { alt, src } = content;
     return <div className="min-w-0 break-words text-xs text-muted-foreground">
+      {remoteDisabled && variant !== "mini" && <span className="block">{t("Remote images are off")}</span>}
       <span>{alt}</span>{" "}
       {variant !== "mini" && /^https?:\/\//i.test(src)
         ? <a href={src} target="_blank" rel="noopener noreferrer" className="underline">{src}</a>

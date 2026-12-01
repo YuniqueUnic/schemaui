@@ -201,23 +201,28 @@ class NativePreviewJourney(unittest.TestCase):
             press(b"\x13\x11")
             receive(lambda data: b"\x1b[?1049l" in data)
 
-    def test_a_failed_preview_keeps_its_source_through_a_retry_and_save(self):
-        source = "<svg><g></svg>"
-        with preview_session({"type": "svg", "source": source}) as (press, receive, _):
-            receive(lambda data: b"Preview journey" in data)
-            press(b"\x10")
-            failed = receive(
-                lambda data: b"Preview failed:" in data and source.encode() in data
-            )
-            self.assertFalse(list(frames(failed)))
-            press(b"s")
-            receive(lambda data: b"read-only" in data)
-            press(b"s")
-            receive(lambda data: b"Preview failed:" in data)
-            press(b"\x1b")
-            receive(lambda data: b"Preview journey" in data)
-            press(b"\x13\x11")
-            receive(lambda data: b"\x1b[?1049l" in data)
+    def test_unavailable_previews_keep_their_source_through_a_retry_and_save(self):
+        svg = "<svg><g></svg>"
+        remote = "https://example.invalid/chart.png"
+        for content, source, marker in [
+            ({"type": "svg", "source": svg}, svg, b"Preview failed:"),
+            ({"type": "image", "src": remote, "alt": "Chart"}, remote, b"images are off"),
+        ]:
+            with self.subTest(content=content["type"]), preview_session(content) as (press, receive, _):
+                receive(lambda data: b"Preview journey" in data)
+                press(b"\x10")
+                fallback = receive(lambda data: marker in data and source.encode() in data)
+                self.assertFalse(list(frames(fallback)))
+                if content["type"] == "image":
+                    self.assertNotIn(b"Preview failed:", fallback)
+                press(b"s")
+                receive(lambda data: b"read-only" in data)
+                press(b"s")
+                receive(lambda data: marker in data)
+                press(b"\x1b")
+                receive(lambda data: b"Preview journey" in data)
+                press(b"\x13\x11")
+                receive(lambda data: b"\x1b[?1049l" in data)
 
 
 if __name__ == "__main__":

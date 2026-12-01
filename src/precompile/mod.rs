@@ -42,6 +42,8 @@ pub struct TuiArtifacts {
 pub struct UiArtifactBundle {
     pub artifact_version: u32,
     pub fingerprint: UiArtifactFingerprint,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unembedded_images: Vec<crate::rich::ImageDiagnostic>,
     pub ui: UiAstBundle,
     #[cfg(feature = "tui")]
     pub tui: TuiArtifacts,
@@ -51,7 +53,7 @@ pub fn build_ui_artifact_bundle(
     schema: &Value,
     defaults: Option<&Value>,
 ) -> Result<UiArtifactBundle> {
-    build_artifacts(schema, defaults, None)
+    build_ui_artifact_bundle_with_images(schema, defaults, &Default::default())
 }
 
 /// Build portable artifacts with image bytes embedded using the host policy.
@@ -60,29 +62,22 @@ pub fn build_ui_artifact_bundle_with_images(
     defaults: Option<&Value>,
     images: &crate::rich::ImageOptions,
 ) -> Result<UiArtifactBundle> {
-    build_artifacts(schema, defaults, Some(images))
-}
-
-fn build_artifacts(
-    schema: &Value,
-    defaults: Option<&Value>,
-    images: Option<&crate::rich::ImageOptions>,
-) -> Result<UiArtifactBundle> {
     let defaults = defaults
         .cloned()
         .unwrap_or_else(|| Value::Object(Map::new()));
     let enriched = schema_with_defaults(schema, &defaults);
     let ui = build_ui_ast_bundle(&enriched)?;
     #[cfg(feature = "rich")]
-    let ui = {
+    let (ui, unembedded_images) = {
         let mut ui = ui;
-        if let Some(images) = images {
-            crate::rich::images::embed_sources(&mut ui.ui_ast, images);
-        }
-        ui
+        let diagnostics = crate::rich::images::embed_sources(&mut ui.ui_ast, images);
+        (ui, diagnostics)
     };
     #[cfg(not(feature = "rich"))]
-    let _ = images;
+    let unembedded_images = {
+        let _ = images;
+        crate::rich::images::unsupported_diagnostics(&ui.ui_ast)
+    };
     let fingerprint = UiArtifactFingerprint {
         schema_sha256: value_digest(schema)?,
         defaults_sha256: value_digest(&defaults)?,
@@ -100,6 +95,7 @@ fn build_artifacts(
     Ok(UiArtifactBundle {
         artifact_version: UI_ARTIFACT_BUNDLE_VERSION,
         fingerprint,
+        unembedded_images,
         ui,
         #[cfg(feature = "tui")]
         tui,
@@ -135,10 +131,16 @@ pub fn build_ui_ast_bundle_from_file(path: &Path, format: DocumentFormat) -> Res
     #[cfg(feature = "rich")]
     let bundle = {
         let mut bundle = bundle;
-        crate::rich::images::embed_sources(
+        let diagnostics = crate::rich::images::embed_sources(
             &mut bundle.ui_ast,
             &crate::rich::ImageOptions::from_schema_file(path),
         );
+        for diagnostic in diagnostics {
+            eprintln!(
+                "Unembedded image {}: {}",
+                diagnostic.source, diagnostic.reason
+            );
+        }
         bundle
     };
     Ok(bundle)

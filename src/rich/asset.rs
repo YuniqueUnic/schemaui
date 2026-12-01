@@ -57,7 +57,12 @@ pub enum RichAsset {
     /// Sanitised HTML from a markdown source.
     Html { html: String },
     /// The source could not be rendered; `message` is shown to the author.
-    Failed { message: String },
+    Failed {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "web-types", ts(optional))]
+        image_error: Option<super::ImageError>,
+    },
 }
 
 /// Rendered assets keyed by [`RichContentId`].

@@ -547,6 +547,12 @@ fn image_artifacts_preserve_nested_editor_sources_and_independent_fallbacks() {
         allow_remote: false,
     };
     let bundle = precompile::build_ui_artifact_bundle_with_images(&schema, None, &options).unwrap();
+    assert_eq!(bundle.unembedded_images.len(), 1);
+    assert_eq!(bundle.unembedded_images[0].source, remote);
+    assert_eq!(
+        bundle.unembedded_images[0].reason,
+        crate::rich::ImageError::RemoteDisabled
+    );
     let ast = serde_json::to_value(&bundle.ui.ui_ast).unwrap();
     let variant = &ast["roots"][0]["kind"]["variants"][0];
     assert_eq!(variant["node"]["children"][0]["content"]["src"], embedded);
@@ -560,4 +566,87 @@ fn image_artifacts_preserve_nested_editor_sources_and_independent_fallbacks() {
     );
     assert_eq!(ast["roots"][1]["content"]["src"], remote);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(all(feature = "rich", not(target_arch = "wasm32")))]
+#[test]
+fn offline_export_reports_unavailable_images_without_losing_the_rest_of_the_form() {
+    use crate::rich::{ImageError, ImageOptions, images::MAX_IMAGE_BYTES};
+    let folder = unique_temp_dir("offline-image-policy");
+    let assets = folder.join("charts");
+    fs::create_dir_all(assets.join("group")).unwrap();
+    let chart = include_bytes!("../../../examples/rich-content-images/line.png");
+    fs::write(assets.join("chart.png"), chart).unwrap();
+    let neighbor = folder.join("neighbor.png");
+    fs::write(&neighbor, chart).unwrap();
+    let paths = vec![
+        "../neighbor.png".to_owned(),
+        "group/../../neighbor.png".into(),
+        neighbor.to_string_lossy().into_owned(),
+        url::Url::from_file_path(&neighbor).unwrap().into(),
+    ];
+    #[cfg(unix)]
+    let paths = {
+        let mut paths = paths;
+        std::os::unix::fs::symlink(&neighbor, assets.join("linked.png")).unwrap();
+        paths.push("linked.png".into());
+        paths
+    };
+    let large = "large.bin";
+    fs::File::create(assets.join(large))
+        .unwrap()
+        .set_len(MAX_IMAGE_BYTES as u64 + 1)
+        .unwrap();
+    let credential_url = "https://fixture@example.invalid/chart.png";
+    let remote = "https://example.invalid/chart.png";
+    let inputs = paths.iter().map(String::as_str).chain([
+        remote,
+        remote,
+        credential_url,
+        large,
+        "chart.png",
+    ]);
+    let properties: serde_json::Map<_, _> = inputs
+        .enumerate()
+        .map(|(i, src)| {
+            (
+                format!("field{i}"),
+                json!({"type":"string","x-content":{"type":"image","src":src,"alt":"Chart"}}),
+            )
+        })
+        .collect();
+    let schema = json!({"type":"object", "properties":properties});
+    let bundle = precompile::build_ui_artifact_bundle_with_images(
+        &schema,
+        None,
+        &ImageOptions::from_schema_file(&assets.join("form.json")),
+    )
+    .unwrap();
+    let reasons: std::collections::BTreeMap<_, _> = bundle
+        .unembedded_images
+        .iter()
+        .map(|image| (image.source.as_str(), &image.reason))
+        .collect();
+    assert_eq!(bundle.unembedded_images.len(), paths.len() + 3);
+    for path in paths {
+        assert_eq!(reasons[path.as_str()], &ImageError::OutsideRoot, "{path}");
+    }
+    assert_eq!(reasons[remote], &ImageError::RemoteDisabled);
+    assert_eq!(
+        reasons[large],
+        &ImageError::TooLarge {
+            limit_bytes: MAX_IMAGE_BYTES
+        }
+    );
+    assert!(matches!(
+        reasons["image URL with credentials"],
+        ImageError::Unavailable { .. }
+    ));
+    let ast = serde_json::to_value(&bundle.ui.ui_ast).unwrap();
+    assert!(ast["roots"].as_array().unwrap().iter().any(|node| {
+        node["content"]["src"]
+            .as_str()
+            .is_some_and(|source| source.starts_with("data:image/png;base64,"))
+    }));
+    fs::remove_dir_all(folder).unwrap();
 }

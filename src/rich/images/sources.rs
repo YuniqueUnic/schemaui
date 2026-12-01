@@ -5,23 +5,14 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::{
-    rich::{RichContentId, collect_node},
+    rich::RichContentId,
     ui_ast::{RichContent, UiAst, UiNode, UiNodeKind},
 };
 
 pub(super) fn rewrite(ast: &mut UiAst, mut replacement: impl FnMut(&str) -> Option<String>) {
-    let mut contents = Vec::new();
-    for node in &ast.roots {
-        collect_node(node, &mut contents);
-    }
-    let mut sources = BTreeMap::new();
-    for content in contents {
-        if let RichContent::Image { src, .. } = content {
-            sources
-                .entry(RichContentId::of(content))
-                .or_insert_with(|| replacement(src));
-        }
-    }
+    let sources: Sources = super::declarations(ast)
+        .map(|(id, src)| (id, replacement(src)))
+        .collect();
     if sources.values().all(Option::is_none) {
         return;
     }

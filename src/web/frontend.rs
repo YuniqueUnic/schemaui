@@ -1,10 +1,9 @@
 use anyhow::{Context, Result};
-use std::sync::Arc;
 
 use crate::core::frontend::{Frontend, FrontendContext, SessionOutcome, format_budget};
-use crate::rich::{ImageOptions, images::SessionAssets};
+use crate::rich::ImageOptions;
 
-use super::session::{ServeOptions, WebSessionConfig, bind_session};
+use super::session::{ServeOptions, WebSessionBuilder, bind_session};
 
 /// Web frontend implementation that consumes a prepared `FrontendContext`
 /// and runs the browser-based UI via a temporary HTTP server.
@@ -34,11 +33,23 @@ impl WebFrontend {
             );
         }
         let addr = self.serve.socket_addr();
-        let config =
-            tokio::task::spawn_blocking(move || web_session_config(ctx, &self.serve, &images))
-                .await
-                .context("preparing session assets")?;
-        let title = &config.title.clone().unwrap_or_default();
+        if images.allow_remote {
+            let count = crate::rich::images::declarations(&ctx.ui_ast)
+                .filter(|(_, src)| {
+                    src.get(..8)
+                        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
+                })
+                .count();
+            if count > 0 {
+                eprintln!("Fetching {count} remote image(s)…");
+            }
+        }
+        let config = tokio::task::spawn_blocking(move || {
+            WebSessionBuilder::from_frontend(ctx, &self.serve, images)
+        })
+        .await
+        .context("preparing session assets")??;
+        let title = config.title.clone().unwrap_or_default();
         let bound = bind_session(config, addr)
             .await
             .context("failed to bind web session")?;
@@ -73,43 +84,5 @@ impl WebFrontend {
 impl Frontend for WebFrontend {
     fn run(self, ctx: FrontendContext) -> Result<SessionOutcome> {
         self.run_with_images(ctx, ImageOptions::default())
-    }
-}
-
-fn web_session_config(
-    ctx: FrontendContext,
-    serve: &ServeOptions,
-    images: &ImageOptions,
-) -> WebSessionConfig {
-    let FrontendContext {
-        title,
-        description,
-        mut ui_ast,
-        layout,
-        initial_data,
-        schema,
-        validator: _,
-        deadline,
-        draft,
-    } = ctx;
-
-    let resolved = SessionAssets::for_web(&mut ui_ast, images);
-    WebSessionConfig {
-        title,
-        description,
-        // The pipeline hands over a bare AST; rendering its rich content is
-        // web's job, so the TUI path never pays for it.
-        rich: resolved.rich,
-        ui_ast,
-        layout,
-        data: initial_data,
-        schema,
-        asset_provider: super::assets::with_session_images(
-            Arc::clone(&serve.assets),
-            resolved.files,
-        ),
-        deadline,
-        theme: serve.theme.clone(),
-        draft,
     }
 }

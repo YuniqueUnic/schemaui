@@ -184,14 +184,17 @@ per request within a total of thirty seconds spent fetching. Without this flag,
 the browser displays the alt text and a link that the reader can open
 explicitly.
 
-Live Web sessions serve raster bytes from `/api/v1/assets/<id>`. Exporting a
-session or running `web-snapshot` embeds the image data for offline use.
-File-based TUI snapshots embed resolved images alongside field presentation. An
-unavailable figure keeps its alt text and source, so the rest of the form
-remains usable. WebAssembly can display embedded data URLs and prepared
-snapshots. In the terminal, open an image with Ctrl+P to pan or zoom. The native
-preview shows the first frame of an animated image. Source mode shows the alt
-text and location.
+Live Web sessions serve raster bytes from `/api/v1/assets/<session>/<id>`. Each
+live session has its own image URLs. Browsers can cache these immutable bytes
+privately. The downloadable session and `web-snapshot` embed resolved images for
+offline use. If any image is unavailable, the JSON lists its source and reason
+in `unembedded_images`. Both `web-snapshot` and `tui-snapshot` also print these
+diagnostics to stderr. File-based TUI snapshots embed resolved images alongside
+field presentation. An unavailable figure keeps its alt text and source, so the
+rest of the form remains usable. WebAssembly can display embedded data URLs and
+prepared snapshots. In the terminal, open an image with Ctrl+P to pan or zoom.
+The native preview shows the first frame of an animated image. Source mode shows
+the alt text and location.
 
 Run the chart-choice example with
 `schemaui web --schema examples/rich-content.schema.json`.

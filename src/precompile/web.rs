@@ -3,9 +3,13 @@ use std::{fs, path::Path};
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::io::{DocumentFormat, input::parse_document_str};
-use crate::precompile::{build_ui_artifact_bundle, resolve_file_format};
+use crate::io::{
+    DocumentFormat,
+    input::{parse_document_str, schema_with_defaults},
+};
+use crate::precompile::resolve_file_format;
 use crate::schema::metadata::root_schema_header;
+use crate::ui_ast::build_ui_ast_bundle;
 use crate::web::session::SessionResponse;
 
 /// Build a minimal Web session snapshot (SessionResponse) from a schema value
@@ -28,14 +32,16 @@ pub fn build_session_snapshot_with_images(
         .unwrap_or_else(|| Value::Object(Default::default()));
 
     let (title, description) = root_schema_header(schema_value);
-    let bundle = build_ui_artifact_bundle(schema_value, Some(&defaults_value))?;
-    let (mut ui_ast, layout) = bundle.ui.into_parts();
+    let enriched = schema_with_defaults(schema_value, &defaults_value);
+    let (mut ui_ast, layout) = build_ui_ast_bundle(&enriched)?.into_parts();
 
     let formats: Vec<String> = DocumentFormat::available_formats()
         .into_iter()
         .map(|f| f.to_string())
         .collect();
 
+    let rich = crate::rich::images::SessionAssets::for_web(&mut ui_ast, images).into_inline();
+    let unembedded_images = crate::rich::images::export_diagnostics(&ui_ast, rich.as_ref());
     Ok(SessionResponse {
         api_version: crate::web::session::API_VERSION.to_string(),
         // A snapshot is the payload without the server: nothing is serving a
@@ -45,7 +51,8 @@ pub fn build_session_snapshot_with_images(
         description,
         // Rich content is rendered right here, so a precompiled bundle ships
         // figures that display with no server and no runtime at all.
-        rich: crate::rich::images::SessionAssets::for_web(&mut ui_ast, images).into_inline(),
+        rich,
+        unembedded_images,
         ui_ast,
         data: defaults_value,
         formats,

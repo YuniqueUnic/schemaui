@@ -4,7 +4,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::rich::{DiagramTheme, FigureRenderer, ImageOptions, images::ImageResolver};
+use crate::rich::{
+    DiagramTheme, FigureError, FigureRenderer, ImageError, ImageOptions, images::ImageResolver,
+};
+use crate::tui::content::PreviewReason;
 
 use super::raster::{RasterInput, RasterOutput, Rasterizer};
 
@@ -29,7 +32,7 @@ struct Request {
 struct WorkState {
     generation: u64,
     pending: Option<Request>,
-    completed: Option<(u64, Result<ImageResult, String>)>,
+    completed: Option<(u64, Result<ImageResult, PreviewReason>)>,
     stopping: bool,
     finished: bool,
 }
@@ -54,7 +57,7 @@ impl ImageWorkerClient {
         id
     }
 
-    pub fn take(&self, id: u64) -> Option<Result<ImageResult, String>> {
+    pub fn take(&self, id: u64) -> Option<Result<ImageResult, PreviewReason>> {
         let mut state = self.0.state.lock().expect("image work state poisoned");
         if state.generation != id {
             return None;
@@ -64,9 +67,11 @@ impl ImageWorkerClient {
         {
             return state.completed.take().map(|(_, result)| result);
         }
-        state
-            .finished
-            .then(|| Err("Image preview worker stopped before completing the image".into()))
+        state.finished.then(|| {
+            Err(PreviewReason::Failed(
+                "Image preview worker stopped before completing the image".into(),
+            ))
+        })
     }
 
     pub fn cancel(&self, id: u64) {
@@ -173,10 +178,21 @@ fn run(shared: Arc<Shared>, options: ImageOptions) {
         let result = match request.input {
             ImageWork::Prepare(renderer, source) => renderer
                 .render(&source, DiagramTheme::Light, &mut images)
-                .and_then(|asset| rasterizer.prepare(asset, &current))
+                .map_err(|error| match error {
+                    FigureError::Image(ImageError::RemoteDisabled) => {
+                        PreviewReason::Unsupported("Remote images are off. Showing source.".into())
+                    }
+                    error => PreviewReason::Failed(error.to_string()),
+                })
+                .and_then(|asset| {
+                    rasterizer
+                        .prepare(asset, &current)
+                        .map_err(PreviewReason::Failed)
+                })
                 .map(|size| size.map(|(width, height)| ImageResult::Prepared(width, height))),
             ImageWork::Render(input) => rasterizer
                 .render(input, &current)
+                .map_err(PreviewReason::Failed)
                 .map(|output| output.map(ImageResult::Rendered)),
         };
         let mut state = shared.state.lock().expect("image work state poisoned");

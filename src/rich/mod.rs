@@ -38,7 +38,8 @@ pub(crate) mod sanitize;
 
 pub use asset::{ImageData, RenderedSvg, RichAsset, RichAssets};
 pub use id::RichContentId;
-pub use images::{ImageBytes, ImageOptions, MAX_IMAGE_BYTES, MAX_IMAGE_SOURCE_BYTES};
+pub(crate) use images::MAX_IMAGE_SOURCE_BYTES;
+pub use images::{ImageBytes, ImageDiagnostic, ImageError, ImageOptions};
 
 use crate::ui_ast::{RichContent, UiAst, UiNode, UiNodeKind};
 
@@ -123,21 +124,44 @@ impl FigureRenderer {
         source: &str,
         theme: DiagramTheme,
         images: &mut images::ImageResolver,
-    ) -> Result<images::ResolvedFigure, String> {
+    ) -> Result<images::ResolvedFigure, FigureError> {
         #[cfg(not(feature = "mermaid"))]
         let _ = theme;
         let svg = match self {
             Self::Svg => {
                 if source.len() > MAX_SOURCE_BYTES {
-                    return Err(format!("source exceeds {MAX_SOURCE_BYTES} bytes"));
+                    return Err(format!("source exceeds {MAX_SOURCE_BYTES} bytes").into());
                 }
                 sanitize::sanitize(source)?
             }
             #[cfg(feature = "mermaid")]
             Self::Diagram => render_diagram(source, theme)?,
-            Self::Image => return images.resolve(source),
+            Self::Image => return images.resolve(source).map_err(FigureError::Image),
         };
         Ok(images::ResolvedFigure::Svg(std::sync::Arc::new(svg)))
+    }
+}
+
+#[cfg(feature = "rich")]
+pub(crate) enum FigureError {
+    Render(String),
+    Image(ImageError),
+}
+
+#[cfg(feature = "rich")]
+impl From<String> for FigureError {
+    fn from(message: String) -> Self {
+        Self::Render(message)
+    }
+}
+
+#[cfg(feature = "rich")]
+impl std::fmt::Display for FigureError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Render(message) => f.write_str(message),
+            Self::Image(error) => error.fmt(f),
+        }
     }
 }
 

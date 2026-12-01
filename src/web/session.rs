@@ -4,7 +4,7 @@ use anyhow::{Context, Result, anyhow};
 use axum::{
     Json, Router,
     body::Body,
-    extract::{OriginalUri, Path, State},
+    extract::{OriginalUri, State},
     http::{Response, StatusCode, header},
     response::IntoResponse,
     routing::{get, post},
@@ -60,6 +60,7 @@ pub enum Capability {
 }
 
 mod config;
+mod image_routes;
 pub use config::{ServeOptions, WebSessionBuilder, WebSessionConfig};
 
 /// What this session offers beyond the mandatory endpoints.
@@ -251,7 +252,10 @@ fn build_session_wiring(config: WebSessionConfig) -> Result<SessionWiring> {
 
     let mut router = Router::new()
         .route("/api/v1/session", get(get_session))
-        .route("/api/v1/assets/{id}", get(get_image))
+        .route(
+            "/api/v1/assets/{session}/{id}",
+            get(image_routes::get_image),
+        )
         .route("/api/v1/session/export", get(get_session_export))
         .route("/api/v1/schema", get(get_schema))
         .route("/api/v1/save", post(post_save))
@@ -340,6 +344,10 @@ pub struct SessionResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "web-types", ts(optional))]
     pub rich: Option<RichAssets>,
+    /// Sources an offline export could not embed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "web-types", ts(optional = nullable))]
+    pub unembedded_images: Vec<crate::rich::ImageDiagnostic>,
     /// Milliseconds until the session is aborted, or `None` when unbounded.
     /// A duration rather than a timestamp so a client on a skewed clock (a
     /// phone on the LAN, say) still counts down correctly. The client displays
@@ -351,28 +359,6 @@ pub struct SessionResponse {
     pub draft_restored: bool,
 }
 
-async fn get_image(State(state): State<SharedState>, Path(id): Path<String>) -> Response<Body> {
-    let id = crate::rich::RichContentId(id);
-    if !matches!(
-        state.rich.as_ref().and_then(|rich| rich.get(&id)),
-        Some(crate::rich::RichAsset::Image {
-            data: crate::rich::ImageData::Url(_),
-            ..
-        })
-    ) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    let Some(image) = state.asset_provider.declared_image(&id) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    Response::builder()
-        .header(header::CONTENT_TYPE, image.mime)
-        .header(header::CACHE_CONTROL, "private, no-store")
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Body::from(axum::body::Bytes::from_owner(image.bytes)))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
-}
-
 async fn get_session(State(state): State<SharedState>) -> impl IntoResponse {
     Json(build_session(&state).await)
 }
@@ -382,6 +368,8 @@ async fn get_session_export(State(state): State<SharedState>) -> impl IntoRespon
     if let Some(rich) = &mut payload.rich {
         inline_assets(rich, |id| state.asset_provider.declared_image(id));
     }
+    payload.unembedded_images =
+        crate::rich::images::export_diagnostics(&payload.ui_ast, payload.rich.as_ref());
     (
         [(
             header::CONTENT_DISPOSITION,
@@ -402,6 +390,7 @@ async fn build_session(state: &SharedState) -> SessionResponse {
         formats: state.formats.iter().map(|f| f.to_string()).collect(),
         layout: (*state.layout).clone(),
         rich: state.rich.clone(),
+        unembedded_images: Vec::new(),
         expires_in_ms: remaining_ms(state.deadline),
         draft_restored: state.draft.as_ref().is_some_and(|draft| draft.restored),
     }

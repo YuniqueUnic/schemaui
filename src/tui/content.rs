@@ -36,8 +36,10 @@ pub(crate) enum ViewerLayer {
     Covered,
 }
 
+#[derive(Clone)]
 pub(super) enum PreviewReason {
     Unsupported(String),
+    #[cfg(all(feature = "tui-images", not(target_arch = "wasm32")))]
     Failed(String),
 }
 
@@ -247,7 +249,7 @@ impl ContentViewer {
                 Ok(()) => return preview.pending(),
                 Err(error) => {
                     self.mode = ContentMode::Unavailable {
-                        reason: PreviewReason::Failed(error),
+                        reason: error,
                         scroll: *source_scroll,
                     }
                 }
@@ -284,6 +286,7 @@ impl ContentViewer {
                 PreviewReason::Unsupported(message) => {
                     (message.clone(), Color::Cyan, Some(*scroll))
                 }
+                #[cfg(all(feature = "tui-images", not(target_arch = "wasm32")))]
                 PreviewReason::Failed(error) => (
                     format!("Preview failed: {error} · showing source"),
                     Color::Red,

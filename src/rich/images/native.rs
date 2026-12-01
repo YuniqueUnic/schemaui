@@ -18,11 +18,11 @@ use ureq::{
 };
 use url::Url;
 
-use super::ImageOptions;
+use super::{ImageError, ImageOptions};
 
 pub(super) struct NativeImages {
     options: ImageOptions,
-    root: OnceLock<Result<AssetRoot, String>>,
+    root: OnceLock<Result<AssetRoot, ImageError>>,
     agent: OnceLock<Agent>,
     remote_elapsed: Duration,
 }
@@ -35,22 +35,20 @@ struct AssetRoot {
 }
 
 impl AssetRoot {
-    fn new(options: &ImageOptions) -> Result<Self, String> {
+    fn new(options: &ImageOptions) -> Result<Self, ImageError> {
         let root = options
             .asset_root
             .as_deref()
             .or(options.schema_directory.as_deref())
-            .ok_or("Local image access requires a schema file or an explicit asset root")?;
-        let original = std::path::absolute(root).map_err(|e| format!("Invalid asset root: {e}"))?;
-        let path = original
-            .canonicalize()
-            .map_err(|e| format!("Cannot open image asset root: {e}"))?;
-        let dir = Dir::open_ambient_dir(&path, ambient_authority())
-            .map_err(|e| format!("Cannot open image asset root: {e}"))?;
+            .ok_or_else(|| ImageError::Unavailable {
+                message: "Local image access requires a schema file or an explicit asset root"
+                    .into(),
+            })?;
+        let original = std::path::absolute(root).map_err(file_error)?;
+        let path = original.canonicalize().map_err(file_error)?;
+        let dir = Dir::open_ambient_dir(&path, ambient_authority()).map_err(file_error)?;
         let base = match options.schema_directory.as_deref() {
-            Some(schema_dir) => schema_dir
-                .canonicalize()
-                .map_err(|e| format!("Invalid schema directory: {e}"))?,
+            Some(schema_dir) => schema_dir.canonicalize().map_err(file_error)?,
             None => path.clone(),
         };
         Ok(Self {
@@ -61,7 +59,7 @@ impl AssetRoot {
         })
     }
 
-    fn read(&self, path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    fn read(&self, path: &Path, limit: usize) -> Result<Vec<u8>, ImageError> {
         // Resolve leading parents from the trusted schema directory first. This
         // permits ../assets/chart.png when an explicit root is a sibling.
         // All remaining components (including symlinks) go through the root capability.
@@ -75,24 +73,34 @@ impl AssetRoot {
         let relative = candidate
             .strip_prefix(&self.path)
             .or_else(|_| candidate.strip_prefix(&self.original))
-            .map_err(|_| "Image path is outside the asset root")?;
+            .map_err(|_| ImageError::OutsideRoot)?;
         // Both operations use the directory capability, including symlink resolution.
-        let info = self
-            .dir
-            .metadata(relative)
-            .map_err(|e| format!("Cannot read image under asset root: {e}"))?;
+        let info = self.dir.metadata(relative).map_err(file_error)?;
         if !info.is_file() {
-            return Err("Image path must be a regular file under the asset root".into());
+            return Err(ImageError::Unavailable {
+                message: "Image path must be a regular file under the asset root".into(),
+            });
         }
-        let file = self
-            .dir
-            .open(relative)
-            .map_err(|e| format!("Cannot open image under asset root: {e}"))?;
-        let info = file.metadata().map_err(|e| e.to_string())?;
-        if !info.is_file() || info.len() > limit as u64 {
-            return Err("Image is not a regular file within the byte limit".into());
+        let file = self.dir.open(relative).map_err(file_error)?;
+        let info = file.metadata().map_err(file_error)?;
+        if !info.is_file() {
+            return Err(ImageError::Unavailable {
+                message: "Image must be a regular file".into(),
+            });
+        }
+        if info.len() > limit as u64 {
+            return Err(ImageError::TooLarge { limit_bytes: limit });
         }
         read_limited(file, limit)
+    }
+}
+
+fn file_error(error: io::Error) -> ImageError {
+    if error.kind() == io::ErrorKind::PermissionDenied && error.raw_os_error().is_none() {
+        return ImageError::OutsideRoot;
+    }
+    ImageError::Unavailable {
+        message: format!("Cannot read image under asset root: {error}"),
     }
 }
 
@@ -106,19 +114,22 @@ impl NativeImages {
         }
     }
 
-    pub fn read(&mut self, src: &str, limit: usize) -> Result<Vec<u8>, String> {
+    pub fn read(&mut self, src: &str, limit: usize) -> Result<Vec<u8>, ImageError> {
         let local = if Path::new(src).is_absolute() {
             PathBuf::from(src)
         } else if let Ok(url) = Url::parse(src) {
             match url.scheme() {
                 "https" => return self.remote(url, limit),
                 "file" if url.host_str().is_none_or(|host| host == "localhost") => {
-                    url.to_file_path().map_err(|_| "Invalid local file URL")?
+                    url.to_file_path().map_err(|_| ImageError::Unavailable {
+                        message: "Invalid local file URL".into(),
+                    })?
                 }
                 _ => {
-                    return Err(
-                        "Images require a local file, data URL or opted-in HTTPS URL".into(),
-                    );
+                    return Err(ImageError::Unavailable {
+                        message: "Images require a local file, data URL or opted-in HTTPS URL"
+                            .into(),
+                    });
                 }
             }
         } else {
@@ -131,20 +142,21 @@ impl NativeImages {
             .read(&local, limit)
     }
 
-    fn remote(&mut self, url: Url, limit: usize) -> Result<Vec<u8>, String> {
-        if !self.options.allow_remote {
-            return Err(
-                "Remote images are disabled; enable --allow-remote-images to fetch this figure"
-                    .into(),
-            );
-        }
+    fn remote(&mut self, url: Url, limit: usize) -> Result<Vec<u8>, ImageError> {
         if !url.username().is_empty() || url.password().is_some() {
-            return Err("Image URL must not contain credentials".into());
+            return Err(ImageError::Unavailable {
+                message: "Image URL must not contain credentials".into(),
+            });
+        }
+        if !self.options.allow_remote {
+            return Err(ImageError::RemoteDisabled);
         }
         let remaining = Duration::from_secs(30)
             .checked_sub(self.remote_elapsed)
             .filter(|time| !time.is_zero())
-            .ok_or("Session remote image time limit reached")?;
+            .ok_or_else(|| ImageError::Fetch {
+                message: "Session remote image time limit reached".into(),
+            })?;
         let agent = self.agent.get_or_init(|| {
             let config = Config::builder()
                 .https_only(true)
@@ -166,28 +178,34 @@ fn fetch_image(
     url: &Url,
     limit: usize,
     timeout: Duration,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, ImageError> {
     let mut response = agent
         .get(url.as_str())
         .config()
         .timeout_global(Some(timeout))
         .build()
         .call()
-        .map_err(|error| format!("HTTPS image request failed: {error}"))?;
+        .map_err(|error| ImageError::Fetch {
+            message: format!("HTTPS image request failed: {error}"),
+        })?;
     if !response.status().is_success() {
-        return Err(format!("Image server returned {}", response.status()));
+        return Err(ImageError::Fetch {
+            message: format!("Image server returned {}", response.status()),
+        });
     }
     read_limited(response.body_mut().as_reader(), limit)
 }
 
-fn read_limited(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
+fn read_limited(reader: impl Read, limit: usize) -> Result<Vec<u8>, ImageError> {
     let mut bytes = Vec::new();
     reader
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("Image read failed: {error}"))?;
+        .map_err(|error| ImageError::Fetch {
+            message: format!("Image read failed: {error}"),
+        })?;
     if bytes.len() > limit {
-        return Err("Image exceeds the per-image or session byte limit".into());
+        return Err(ImageError::TooLarge { limit_bytes: limit });
     }
     Ok(bytes)
 }
@@ -220,7 +238,7 @@ impl Resolver for PublicResolver {
 
 // Restrict outbound image traffic to public unicast. Special-use allocations
 // come from the IANA IPv4/IPv6 Special-Purpose Address Registries.
-fn public_address(ip: IpAddr) -> bool {
+pub(crate) fn public_address(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
             let [a, b, c, _] = ip.octets();

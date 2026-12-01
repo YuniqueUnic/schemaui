@@ -38,19 +38,21 @@ describe("RichSurface", () => {
   it("loads a declared session URL and exposes the author's alt text", () => {
     rendered(chart, { [chartId]: {
       kind: "image", mime: "image/png", width: 320, height: 160,
-      data: { kind: "url", value: "/api/v1/assets/1234567890abcdef" },
+      data: { kind: "url", value: "/api/v1/assets/0123456789abcdef0123456789abcdef/1234567890abcdef" },
     } });
-    expect(screen.getByRole("img", { name: "Weekly chart" }).getAttribute("src")).toBe("/api/v1/assets/1234567890abcdef");
+    expect(screen.getByRole("img", { name: "Weekly chart" }).getAttribute("src")).toBe("/api/v1/assets/0123456789abcdef0123456789abcdef/1234567890abcdef");
   });
 
   it("keeps a failed remote image readable without loading it or nesting a link in a menu option", () => {
-    const assets = { [chartId]: { kind: "failed" as const, message: "Remote images are disabled" } };
+    const assets = { [chartId]: { kind: "failed" as const, message: "Host policy", image_error: { kind: "remote_disabled" as const } } };
     const mini = rendered(chart, assets, "mini");
     expect(screen.getByText("Weekly chart")).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("img")).toBeNull();
     mini.unmount();
     rendered(chart, assets, "thumb");
+    expect(screen.getByText("Remote images are off")).toBeTruthy();
+    expect(screen.queryByText("Host policy")).toBeNull();
     expect(screen.getByRole("link").getAttribute("href")).toBe(chart.src);
     expect(screen.queryByRole("img")).toBeNull();
   });

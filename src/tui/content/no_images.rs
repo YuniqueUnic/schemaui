@@ -45,7 +45,7 @@ impl ImagePreview {
     pub fn description(&self) -> String {
         match *self {}
     }
-    pub fn poll(&mut self, _: Rect, _: Rect, _: ViewerLayer) -> Result<(), String> {
+    pub(super) fn poll(&mut self, _: Rect, _: Rect, _: ViewerLayer) -> Result<(), PreviewReason> {
         match *self {}
     }
     pub fn draw(&self, _: &mut Frame<'_>, _: Rect) {

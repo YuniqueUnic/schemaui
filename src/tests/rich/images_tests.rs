@@ -1,7 +1,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
-use crate::rich::{ImageData, RichAsset, RichContentId, collect_assets};
+use crate::rich::{ImageData, ImageError, RichAsset, RichContentId, collect_assets};
 use crate::ui_ast::build_ui_ast;
 
 const PNG: &[u8] = include_bytes!("../../../examples/rich-content-images/line.png");
@@ -43,7 +43,13 @@ fn one_data_image_serves_multiple_labels_while_host_sources_fail_independently()
             .unwrap(),
         PNG
     );
-    assert!(matches!(assets[&id(remote)], RichAsset::Failed { .. }));
+    assert!(matches!(
+        assets[&id(remote)],
+        RichAsset::Failed {
+            image_error: Some(ImageError::RemoteDisabled),
+            ..
+        }
+    ));
     field["x-control"] = json!("segmented");
     assert!(build_ui_ast(&schema(&field)).is_err());
     field.as_object_mut().unwrap().remove("x-content");
@@ -54,8 +60,16 @@ fn one_data_image_serves_multiple_labels_while_host_sources_fail_independently()
 }
 
 #[test]
-fn svg_image_size_limits_apply_to_each_figure_and_to_unique_figures_in_a_session() {
+fn image_size_limits_apply_to_each_figure_and_to_unique_figures_in_a_session() {
     use crate::rich::images::ImageResolver;
+    use crate::rich::images::resolver::raster_pixels;
+    assert_eq!(raster_pixels(320, 160, 64_000_000), Ok(51_200));
+    assert_eq!(
+        raster_pixels(100_000, 100_000, 64_000_000),
+        Err(ImageError::PixelLimit {
+            limit_pixels: 16_000_000
+        })
+    );
     let mut images = ImageResolver::new(&Default::default());
     let svg = |side, title| {
         format!(
@@ -63,14 +77,44 @@ fn svg_image_size_limits_apply_to_each_figure_and_to_unique_figures_in_a_session
         )
     };
     let oversized = svg(5000, 0);
-    assert!(matches!(images.resolve(&oversized), Err(message) if message.contains("pixel limit")));
+    assert!(matches!(
+        images.resolve(&oversized),
+        Err(crate::rich::ImageError::PixelLimit { .. })
+    ));
     let first = svg(4000, 0);
     assert!(images.resolve(&first).is_ok());
     assert!(images.resolve(&first).is_ok());
     for index in 1..4 {
         assert!(images.resolve(&svg(4000, index)).is_ok());
     }
-    assert!(matches!(images.resolve(&svg(1, 9)), Err(message) if message.contains("pixel limit")));
+    assert!(matches!(
+        images.resolve(&svg(1, 9)),
+        Err(crate::rich::ImageError::PixelLimit { .. })
+    ));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn remote_image_policy_accepts_only_public_unicast_addresses() {
+    use crate::rich::images::native::public_address;
+    for (address, allowed) in [
+        ("127.0.0.1", false),
+        ("10.0.0.1", false),
+        ("169.254.1.1", false),
+        ("100.64.0.1", false),
+        ("::1", false),
+        ("::ffff:127.0.0.1", false),
+        ("2002::1", false),
+        ("2001:0::1", false),
+        ("8.8.8.8", true),
+        ("2001:4860:4860::8888", true),
+    ] {
+        assert_eq!(
+            public_address(address.parse().unwrap()),
+            allowed,
+            "{address}"
+        );
+    }
 }
 
 /// This opt-in contract uses a content-addressed fixture on the project's public origin.

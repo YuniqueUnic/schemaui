@@ -68,6 +68,7 @@ pub fn run_snapshot_cli(cmd: WebSnapshotCommand) -> Result<()> {
     let json_out = cmd.out_dir.join("session_snapshot.json");
     let ts_out = cmd.out_dir.join("session_snapshot.ts");
 
+    crate::session::diagnostics::report_unembedded_images(&snapshot.unembedded_images);
     write_session_snapshot_json(&snapshot, &json_out)?;
     write_session_snapshot_ts_module(&snapshot, &ts_out, &cmd.ts_export)?;
 

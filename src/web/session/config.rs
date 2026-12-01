@@ -131,18 +131,48 @@ impl WebSessionBuilder {
         } else {
             build_ui_ast_bundle(&schema)?
         };
+        self.title = self.title.or(schema_title);
+        self.description = self.description.or(description);
+        self.schema = schema;
+        self.finish(data, bundle)
+    }
+
+    pub(crate) fn from_frontend(
+        ctx: crate::core::frontend::FrontendContext,
+        serve: &ServeOptions,
+        images: ImageOptions,
+    ) -> Result<WebSessionConfig> {
+        let mut builder = Self::new(ctx.schema)
+            .with_images(images)
+            .with_asset_provider(serve.assets.clone())
+            .with_deadline(ctx.deadline)
+            .with_draft(ctx.draft)
+            .with_theme(serve.theme.clone());
+        builder.title = ctx.title;
+        builder.description = ctx.description;
+        builder.finish(
+            ctx.initial_data,
+            UiAstBundle {
+                ui_ast: ctx.ui_ast,
+                layout: ctx.layout,
+            },
+        )
+    }
+
+    fn finish(self, data: Value, bundle: UiAstBundle) -> Result<WebSessionConfig> {
         let (mut ui_ast, layout) = bundle.into_parts();
-        let resolved = SessionAssets::for_web(&mut ui_ast, &self.images);
+        let mut resolved = SessionAssets::for_web(&mut ui_ast, &self.images);
+        super::image_routes::scope_urls(&mut resolved)?;
         Ok(WebSessionConfig {
-            title: self.title.or(schema_title),
-            description: self.description.or(description),
+            title: self.title,
+            description: self.description,
             // Rendered once, here, rather than on every session response: a
             // session is served many times but built once.
             rich: resolved.rich,
             ui_ast,
             layout,
             data,
-            schema,
+            schema: self.schema,
             asset_provider: with_session_images(self.asset_provider, resolved.files),
             deadline: self.deadline,
             theme: self.theme,
@@ -183,6 +213,7 @@ impl WebSessionConfig {
                 .collect(),
             layout: self.layout.clone(),
             rich: self.rich.clone(),
+            unembedded_images: Vec::new(),
             expires_in_ms: remaining_ms(self.deadline),
             draft_restored: self.draft.as_ref().is_some_and(|draft| draft.restored),
         }

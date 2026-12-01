@@ -31,3 +31,14 @@ impl DiagnosticCollector {
         Err(anyhow!(body))
     }
 }
+
+pub(crate) fn report_unembedded_images(images: &[schemaui::rich::ImageDiagnostic]) {
+    for image in images {
+        let hint = if matches!(image.reason, schemaui::rich::ImageError::RemoteDisabled) {
+            " (use --allow-remote-images to enable HTTPS fetching)"
+        } else {
+            ""
+        };
+        eprintln!("Unembedded image {}: {}{hint}", image.source, image.reason);
+    }
+}

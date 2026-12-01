@@ -127,7 +127,7 @@ mod mermaid_assets {
         let id = RichContentId::of(&RichContent::Mermaid {
             source: "flowchart LR; A-->".to_string(),
         });
-        let RichAsset::Failed { message } = assets.get(&id).expect("failure asset") else {
+        let RichAsset::Failed { message, .. } = assets.get(&id).expect("failure asset") else {
             panic!("an unparsable diagram is a failure, not an absence");
         };
         assert!(!message.is_empty());

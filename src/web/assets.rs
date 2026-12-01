@@ -28,6 +28,7 @@ pub trait WebAssetProvider: Send + Sync + std::fmt::Debug + 'static {
 }
 
 #[derive(Debug)]
+/// Serves the encoded images declared by this session alongside the frontend assets.
 struct SessionImages {
     frontend: Arc<dyn WebAssetProvider>,
     files: ImageFiles,

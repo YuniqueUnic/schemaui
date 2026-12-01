@@ -2481,6 +2481,7 @@ dependencies = [
  "cap-std",
  "crossterm",
  "data-url",
+ "getrandom 0.3.4",
  "image",
  "include_dir",
  "indexmap",

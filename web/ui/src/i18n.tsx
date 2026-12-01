@@ -200,6 +200,7 @@ export const zhDictionary: Record<string, string> = {
   "Mermaid / SVG source": "Mermaid / SVG 源码",
   "Copy source": "复制源码",
   "Image source": "图片来源",
+  "Remote images are off": "远程图片已关闭",
   "Embedded image": "内嵌图片",
   "Download image": "下载图片",
   "Download SVG": "下载 SVG",

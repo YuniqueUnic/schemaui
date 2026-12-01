@@ -50,6 +50,7 @@ pub fn run_snapshot_cli(cmd: TuiSnapshotCommand) -> Result<()> {
         resolved.defaults.as_ref(),
         &cmd.common.image_options(resolved.schema_directory),
     )?;
+    crate::session::diagnostics::report_unembedded_images(&bundle.unembedded_images);
     pre_tui::write_tui_artifacts_module(&bundle.tui, &tui_module, &cmd.tui_fn)?;
     pre_tui::write_tui_form_schema_module(&bundle.tui.form_schema, &form_module, &cmd.form_fn)?;
     pre_tui::write_tui_layout_nav_module(&bundle.tui.layout_nav, &layout_module, &cmd.layout_fn)?;
