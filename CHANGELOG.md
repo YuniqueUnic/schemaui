@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.17.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-v0.16.3...schemaui-v0.17.0) - 2026-12-01
 
+### Breaking Changes
+
+- `SessionOutcome` gains `Cancelled`; exhaustive matches must handle it([#222](https://github.com/YuniqueUnic/schemaui/pull/222), @YuniqueUnic)
+
 
 
 
