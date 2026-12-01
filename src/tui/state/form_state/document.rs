@@ -21,6 +21,7 @@ impl FormState {
     }
 
     pub fn seed_from_value(&mut self, value: &Value) {
+        self.invalidate_visibility();
         self.document = Some(value.clone());
         for field in self
             .iter_sections_mut()
@@ -72,16 +73,17 @@ impl FormState {
         Ok(())
     }
 
-    pub(crate) fn value_at_field_path(
+    pub(crate) fn value_at_field_path<'a>(
         &self,
         path: &[String],
+        fields: impl IntoIterator<Item = &'a super::FieldState>,
     ) -> Result<Option<Value>, FieldCoercionError> {
         let mut value = self
             .document
             .as_ref()
             .and_then(|document| value_at_path(document, path))
             .cloned();
-        for field in self.iter_sections().flat_map(|section| &section.fields) {
+        for field in fields {
             if self.document.is_some() && !field.edited {
                 continue;
             }

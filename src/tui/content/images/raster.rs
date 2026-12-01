@@ -5,20 +5,15 @@ use ratatui::layout::Size;
 use ratatui_image::protocol::{Protocol, iterm2::Iterm2, kitty::Kitty, sixel::Sixel};
 use resvg::{tiny_skia, usvg};
 
-use crate::{
-    rich::{self, RichAsset},
-    tui::app::options::{ImageCellSize, ImageProtocol},
-    ui_ast::RichContent,
-};
+use crate::{rich::RenderedSvg, tui::app::options::ImageCellSize};
 
-use super::super::{
-    GraphicsOutput,
+use super::{
+    GraphicsOutput, NativeProtocol,
     raster_budget::{self, RasterError},
     viewport::{ImageRegion, ImageViewport},
 };
 
 pub(super) struct RasterInput {
-    pub content: Arc<RichContent>,
     pub viewport: ImageViewport,
     pub available: Size,
     pub cell: ImageCellSize,
@@ -31,68 +26,60 @@ pub(super) struct RasterOutput {
     pub protocol: Protocol,
 }
 
-struct Document {
-    tree: usvg::Tree,
-    background: tiny_skia::Color,
+enum RasterSource {
+    Vector(usvg::Tree),
+}
+
+impl RasterSource {
+    fn pixel_size(&self) -> (f32, f32) {
+        match self {
+            Self::Vector(tree) => (tree.size().width(), tree.size().height()),
+        }
+    }
+
+    fn check(
+        &self,
+        size: tiny_skia::IntSize,
+        transform: tiny_skia::Transform,
+        output: GraphicsOutput,
+    ) -> Result<(), RasterError> {
+        match self {
+            Self::Vector(tree) => {
+                raster_budget::check(tree, size, transform, output.protocol, output.is_tmux)
+            }
+        }
+    }
+
+    fn paint(&self, transform: tiny_skia::Transform, pixels: &mut tiny_skia::Pixmap) {
+        pixels.fill(tiny_skia::Color::WHITE);
+        match self {
+            Self::Vector(tree) => resvg::render(tree, transform, &mut pixels.as_mut()),
+        }
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Rasterizer {
     fonts: Option<Arc<usvg::fontdb::Database>>,
-    document: Option<(Arc<RichContent>, Result<Document, String>)>,
+    source: Option<RasterSource>,
 }
 
 impl Rasterizer {
     pub fn prepare(
         &mut self,
-        content: Arc<RichContent>,
+        svg: RenderedSvg,
         current: &impl Fn() -> bool,
     ) -> Result<Option<(f32, f32)>, String> {
-        if !current() {
-            return Ok(None);
-        }
-        if self
-            .document
-            .as_ref()
-            .is_none_or(|(source, _)| !Arc::ptr_eq(source, &content))
-        {
-            self.document = None;
-            let document = match self.parse(content.clone(), current) {
-                Ok(Some(document)) => Ok(document),
-                Ok(None) => return Ok(None),
-                Err(error) => Err(error),
-            };
-            self.document = Some((content, document));
-        }
-        if !current() {
-            return Ok(None);
-        }
-        let document = self
-            .document
-            .as_ref()
-            .expect("image document was prepared")
-            .1
-            .as_ref()
-            .map_err(Clone::clone)?;
-        let size = document.tree.size();
-        Ok(Some((size.width(), size.height())))
+        self.source = self.parse(svg, current)?;
+        Ok(self.source.as_ref().map(RasterSource::pixel_size))
     }
 
     pub fn render(
-        &mut self,
+        &self,
         input: RasterInput,
         current: &impl Fn() -> bool,
     ) -> Result<Option<RasterOutput>, String> {
-        if self.prepare(input.content, current)?.is_none() {
-            return Ok(None);
-        }
-        let document = self
-            .document
-            .as_ref()
-            .expect("image document was prepared")
-            .1
-            .as_ref()
-            .map_err(Clone::clone)?;
+        let source = self.source.as_ref().ok_or("No prepared image to render")?;
         let mut available = input.available;
         let (region, width, height, transform) = loop {
             if !current() {
@@ -115,13 +102,7 @@ impl Rasterizer {
                 (-region.x * f64::from(input.cell.width())) as f32,
                 (-region.y * f64::from(input.cell.height())) as f32,
             );
-            match raster_budget::check(
-                &document.tree,
-                raster_size,
-                transform,
-                input.output.protocol,
-                input.output.is_tmux,
-            ) {
+            match source.check(raster_size, transform, input.output) {
                 Ok(()) => break (region, width, height, transform),
                 Err(RasterError::Budget) if viewport.reduce_area() => {
                     available = viewport.available();
@@ -134,8 +115,7 @@ impl Rasterizer {
         }
         let mut pixmap =
             tiny_skia::Pixmap::new(width, height).ok_or("cannot allocate image viewport raster")?;
-        pixmap.fill(document.background);
-        resvg::render(&document.tree, transform, &mut pixmap.as_mut());
+        source.paint(transform, &mut pixmap);
         if !current() {
             return Ok(None);
         }
@@ -146,7 +126,7 @@ impl Rasterizer {
         }
         let image = DynamicImage::ImageRgba8(rgba);
         let protocol = match input.output.protocol {
-            ImageProtocol::Kitty => Kitty::new(
+            NativeProtocol::Kitty => Kitty::new(
                 image,
                 region.size,
                 input.output.kitty_id,
@@ -154,13 +134,10 @@ impl Rasterizer {
                 true,
             )
             .map(Protocol::Kitty),
-            ImageProtocol::Iterm2 => {
+            NativeProtocol::Iterm2 => {
                 Iterm2::new(image, region.size, input.output.is_tmux).map(Protocol::ITerm2)
             }
-            ImageProtocol::Sixel => Sixel::new(image, region.size, false).map(Protocol::Sixel),
-            ImageProtocol::Auto | ImageProtocol::Source => {
-                return Err("No native image protocol was selected; use source".into());
-            }
+            NativeProtocol::Sixel => Sixel::new(image, region.size, false).map(Protocol::Sixel),
         }
         .map_err(|error| format!("image encoding: {error}"))?;
         Ok(current().then_some(RasterOutput {
@@ -172,31 +149,9 @@ impl Rasterizer {
 
     fn parse(
         &mut self,
-        content: Arc<RichContent>,
+        svg: RenderedSvg,
         current: &impl Fn() -> bool,
-    ) -> Result<Option<Document>, String> {
-        if content.source().len() > rich::MAX_SOURCE_BYTES {
-            return Err(format!("source exceeds {} bytes", rich::MAX_SOURCE_BYTES));
-        }
-        let svg = match content.as_ref() {
-            RichContent::Svg { .. } => match rich::render(&content) {
-                Some(RichAsset::Svg { svg }) => svg,
-                Some(RichAsset::Failed { message }) => return Err(message),
-                _ => return Err("SVG rendering is unavailable in this build".into()),
-            },
-            #[cfg(feature = "mermaid")]
-            RichContent::Mermaid { source } => {
-                rich::render_diagram(source, rich::DiagramTheme::Dark)?
-            }
-            #[cfg(not(feature = "mermaid"))]
-            RichContent::Mermaid { .. } => {
-                return Err(
-                    "Mermaid preview requires the `mermaid` feature; source remains available"
-                        .into(),
-                );
-            }
-            RichContent::Markdown { .. } => return Err("Markdown is displayed as source".into()),
-        };
+    ) -> Result<Option<RasterSource>, String> {
         if !current() {
             return Ok(None);
         }
@@ -245,11 +200,6 @@ impl Rasterizer {
         };
         let tree = usvg::Tree::from_str(&svg.body, &options)
             .map_err(|error| format!("SVG rasterisation: {error}"))?;
-        let background = if matches!(content.as_ref(), RichContent::Mermaid { .. }) {
-            tiny_skia::Color::from_rgba8(51, 51, 51, 255)
-        } else {
-            tiny_skia::Color::WHITE
-        };
-        Ok(Some(Document { tree, background }))
+        Ok(Some(RasterSource::Vector(tree)))
     }
 }

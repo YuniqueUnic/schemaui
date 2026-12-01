@@ -12,29 +12,13 @@
 
 use mermaid_rs_renderer::{RenderOptions, Theme, render_strict};
 
-use super::asset::{RenderedSvg, RichAsset};
-use super::sanitize;
+use super::asset::RenderedSvg;
+use super::{DiagramTheme, sanitize};
 
-/// Which palette to render against; mmdr's theme objects behind a name the
-/// rest of this crate can hold without touching the dependency.
-pub(crate) enum Variant {
-    Light,
-    Dark,
-}
-
-pub(super) fn render_asset(source: &str) -> RichAsset {
-    let light = render_variant(source, Variant::Light);
-    let dark = render_variant(source, Variant::Dark);
-    match (light, dark) {
-        (Ok(light), Ok(dark)) => RichAsset::Diagram { light, dark },
-        (Err(message), _) | (_, Err(message)) => RichAsset::Failed { message },
-    }
-}
-
-pub(crate) fn render_variant(source: &str, variant: Variant) -> Result<RenderedSvg, String> {
+pub(crate) fn render_variant(source: &str, variant: DiagramTheme) -> Result<RenderedSvg, String> {
     let theme = match variant {
-        Variant::Light => Theme::modern(),
-        Variant::Dark => Theme::dark(),
+        DiagramTheme::Light => Theme::modern(),
+        DiagramTheme::Dark => Theme::dark(),
     };
     // `render_strict` reports parse failures with line/column information in
     // the message, which is exactly what an author staring at their diagram

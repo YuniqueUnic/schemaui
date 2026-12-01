@@ -1,64 +1,54 @@
 use super::*;
 
 impl App {
-    pub(super) fn handle_popup_key(&mut self, key: KeyEvent) -> Result<bool> {
-        if self.popup.is_some()
-            && matches!(
-                self.input_router
-                    .classify_for_contexts(&key, &[KeymapContext::Popup]),
-                crate::tui::app::input::KeyAction::ViewContent
-            )
+    pub(super) fn handle_popup_key(&mut self, key: KeyEvent) {
+        let Modal::Popup(app_popup) = &mut self.modal else {
+            return;
+        };
+        let popup = &mut app_popup.state;
+        match self
+            .input_router
+            .classify_for_contexts(&key, &[KeymapContext::Popup])
         {
-            self.open_content_viewer();
-            return Ok(true);
-        }
-        if let Some(app_popup) = &mut self.popup {
-            let popup = &mut app_popup.state;
-            match self
-                .input_router
-                .classify_for_contexts(&key, &[KeymapContext::Popup])
-            {
-                crate::tui::app::input::KeyAction::PopupClose => {
-                    self.popup = None;
-                    self.status.ready();
-                }
-                crate::tui::app::input::KeyAction::PopupSelect(delta) => {
-                    if delta < 0 {
-                        popup.select_previous();
-                    } else {
-                        popup.select_next();
-                    }
-                }
-                crate::tui::app::input::KeyAction::PopupToggle => {
-                    if popup.is_multi() {
-                        popup.toggle_current();
-                        return Ok(true);
-                    }
-                }
-                crate::tui::app::input::KeyAction::PopupApply => {
-                    let (pointer, selection, multi_flags) = {
-                        let pointer = popup.pointer().to_string();
-                        let selection = popup.selection();
-                        let multi_flags = popup.active().map(|flags| flags.to_vec());
-                        (pointer, selection, multi_flags)
-                    };
-                    let owner = app_popup.owner.clone();
-                    self.popup = None;
-                    self.apply_popup_selection_data(owner, &pointer, selection, multi_flags);
-                    if self.options.auto_validate {
-                        self.run_validation(false);
-                    }
-                    self.status.value_updated();
-                }
-                _ => {}
+            crate::tui::app::input::KeyAction::ShowHelp => self.toggle_help_overlay(),
+            crate::tui::app::input::KeyAction::ViewContent => self.open_content_viewer(),
+            crate::tui::app::input::KeyAction::PopupClose => {
+                self.modal = Modal::None;
+                self.status.ready();
             }
-            return Ok(true);
+            crate::tui::app::input::KeyAction::PopupSelect(delta) => {
+                if delta < 0 {
+                    popup.select_previous();
+                } else {
+                    popup.select_next();
+                }
+            }
+            crate::tui::app::input::KeyAction::PopupToggle => {
+                if popup.is_multi() {
+                    popup.toggle_current();
+                }
+            }
+            crate::tui::app::input::KeyAction::PopupApply => {
+                let (pointer, selection, multi_flags) = {
+                    let pointer = popup.pointer().to_string();
+                    let selection = popup.selection();
+                    let multi_flags = popup.active().map(|flags| flags.to_vec());
+                    (pointer, selection, multi_flags)
+                };
+                let owner = app_popup.owner.clone();
+                self.modal = Modal::None;
+                self.apply_popup_selection_data(owner, &pointer, selection, multi_flags);
+                if self.options.auto_validate {
+                    self.run_validation(false);
+                }
+                self.status.value_updated();
+            }
+            _ => {}
         }
-        Ok(false)
     }
 
     pub(super) fn try_open_popup(&mut self, owner: PopupOwner) -> bool {
-        if self.popup.is_some() {
+        if self.modal.popup().is_some() {
             return true;
         }
 
@@ -81,7 +71,7 @@ impl App {
                 .help_text(KeymapContext::Popup)
                 .unwrap_or_else(|| "Up/Down -> Select option • Enter -> Apply selection".into());
             self.status.set_raw(message);
-            self.popup = Some(AppPopup {
+            self.modal = Modal::Popup(AppPopup {
                 owner,
                 state: popup,
             });

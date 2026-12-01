@@ -7,7 +7,7 @@ use crate::tui::view::{
     HelpShortcutRender, UiContext,
 };
 use anyhow::Result;
-use crossterm::event::{self, Event, KeyEvent};
+use crossterm::event::{self, Event, KeyEvent, KeyEventKind};
 use jsonschema::Validator;
 use ratatui::layout::Rect;
 use serde_json::Value;
@@ -30,6 +30,8 @@ mod commands;
 mod content;
 mod help;
 mod list_ops;
+mod modal;
+use modal::Modal;
 mod overlay;
 mod popup;
 mod rendering;
@@ -64,13 +66,11 @@ pub(crate) struct App {
     result: Option<Value>,
     deadline: Option<Instant>,
     timed_out: bool,
-    popup: Option<AppPopup>,
+    modal: Modal,
     overlay_stack: Vec<CompositeEditorOverlay>,
     input_router: InputRouter,
     keymap_store: Arc<KeymapStore>,
-    help_overlay: Option<HelpOverlayState>,
     draft: Option<SessionDraft>,
-    content_viewer: Option<crate::tui::content::ContentViewer>,
     content_renderer: crate::tui::content::ContentRenderer,
 }
 
@@ -80,20 +80,6 @@ struct HelpOverlayState {
     viewport: Rect,
     shortcut_offset: usize,
     error_offset: usize,
-}
-
-#[cfg(all(test, feature = "json"))]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HelpOverlaySnapshot {
-    pub total_shortcuts: usize,
-    pub visible_shortcuts: usize,
-    pub shortcut_offset: usize,
-    pub error_offset: usize,
-    pub visible_errors: usize,
-    pub total_errors: usize,
-    pub current_page: usize,
-    pub total_pages: usize,
-    pub summary: String,
 }
 
 impl App {
@@ -116,13 +102,11 @@ impl App {
             result: None,
             deadline: None,
             timed_out: false,
-            popup: None,
+            modal: Modal::None,
             overlay_stack: Vec::new(),
             input_router: InputRouter::new(keymap_store.clone()),
             keymap_store,
-            help_overlay: None,
             draft: None,
-            content_viewer: None,
             content_renderer,
         }
     }
@@ -156,72 +140,70 @@ impl App {
         deadline::remaining(self.deadline, Instant::now())
     }
 
+    fn with_form_visibility<R>(&mut self, operation: impl FnOnce(&mut Self) -> R) -> R {
+        self.form_state.begin_visibility_batch();
+        if let Some(editor) = self.overlay_stack.last_mut() {
+            editor.form_state_mut().begin_visibility_batch();
+        }
+        let result = operation(self);
+        self.form_state.end_visibility_batch();
+        // The operation may have pushed or popped the active overlay.
+        for editor in &mut self.overlay_stack {
+            editor.form_state_mut().end_visibility_batch();
+        }
+        result
+    }
+
+    pub(crate) fn prepare_frame(&mut self, area: Rect) -> bool {
+        self.refresh_help_overlay_pages(area);
+        self.modal.poll(area)
+    }
+
+    fn remaining_seconds(&self) -> Option<u128> {
+        self.time_remaining()
+            .map(|duration| duration.as_millis().div_ceil(1_000))
+    }
+
     pub fn run(&mut self) -> Result<SessionOutcome> {
         let mut terminal = TerminalGuard::new()?;
-        let mut previous_area = None;
-        let mut redraw = true;
-        let mut previous_clock = None;
         while !self.should_quit {
             if deadline::has_passed(self.deadline, Instant::now()) {
                 self.timed_out = true;
                 break;
             }
-            let clock = self
-                .time_remaining()
-                .map(|remaining| remaining.as_millis().div_ceil(1_000));
-            let image_pending = self.help_overlay.is_none()
-                && self
-                    .content_viewer
-                    .as_ref()
-                    .is_some_and(|viewer| viewer.image_pending());
-            if redraw || image_pending || clock != previous_clock {
-                terminal.draw(|frame| {
-                    let area = frame.area();
-                    if previous_area.replace(area) != Some(area)
-                        && let Some(viewer) = &mut self.content_viewer
-                    {
-                        viewer.invalidate_image();
-                    }
-                    self.draw(frame);
-                })?;
-                previous_clock = clock;
-                redraw = false;
+            let size = terminal.size()?;
+            let area = Rect::new(0, 0, size.width, size.height);
+            let image_pending = self.prepare_frame(area);
+            if !matches!(&self.modal, Modal::Content { viewer, .. } if viewer.has_frame()) {
+                terminal.clear_image()?;
             }
-            let image_pending = self.help_overlay.is_none()
-                && self
-                    .content_viewer
-                    .as_ref()
-                    .is_some_and(|viewer| viewer.image_pending());
+            let clock = self.remaining_seconds();
+            terminal.draw(|frame| self.draw(frame))?;
             let wait = if image_pending {
                 self.options.tick_rate.min(Duration::from_millis(16))
             } else {
                 self.options.tick_rate
             };
-            if !event::poll(wait)? {
-                continue;
-            }
-            let content_was_open = self.content_viewer.is_some();
-            match event::read()? {
-                Event::Key(key) => {
-                    self.handle_key(key)?;
-                    redraw = true;
-                }
-                Event::Resize(width, height) => {
-                    terminal.resize(Rect::new(0, 0, width, height))?;
-                    if let Some(viewer) = &mut self.content_viewer {
-                        viewer.invalidate_image();
+            loop {
+                if !event::poll(wait)? {
+                    if image_pending
+                        || self.remaining_seconds() != clock
+                        || deadline::has_passed(self.deadline, Instant::now())
+                    {
+                        break;
                     }
-                    redraw = true;
+                    continue;
                 }
-                Event::Paste(text) => {
-                    self.handle_paste(&text);
-                    redraw = true;
+                match event::read()? {
+                    Event::Key(key) if key.kind == KeyEventKind::Press => self.handle_key(key)?,
+                    Event::Resize(width, height) => {
+                        terminal.resize(Rect::new(0, 0, width, height))?
+                    }
+                    Event::Paste(text) => self.with_form_visibility(|app| app.handle_paste(&text)),
+                    Event::FocusGained => {}
+                    _ => continue,
                 }
-                Event::FocusGained => redraw = true,
-                Event::FocusLost | Event::Mouse(_) => {}
-            }
-            if content_was_open && self.content_viewer.is_none() {
-                terminal.clear_image()?;
+                break;
             }
         }
 
@@ -238,47 +220,7 @@ impl App {
 
 #[cfg(all(test, feature = "json"))]
 impl App {
-    pub(crate) fn form_state_mut_for_test(&mut self) -> &mut FormState {
+    pub(crate) fn root_form_mut(&mut self) -> &mut FormState {
         &mut self.form_state
-    }
-
-    pub(crate) fn handle_key_for_test(&mut self, key: KeyEvent) -> Result<()> {
-        self.handle_key(key)
-    }
-
-    pub(crate) fn toggle_help_overlay_for_test(&mut self, viewport: Rect) {
-        self.toggle_help_overlay();
-        self.refresh_help_overlay_pages(viewport);
-    }
-
-    pub(crate) fn current_help_text_for_test(&self) -> Option<String> {
-        self.current_help_text()
-    }
-
-    pub(crate) fn help_overlay_snapshot_for_test(
-        &mut self,
-        viewport: Rect,
-    ) -> Option<HelpOverlaySnapshot> {
-        self.refresh_help_overlay_pages(viewport);
-        let capacities = view::help_overlay_panel_capacities(viewport);
-        let overlay = self.help_overlay.as_ref()?;
-        let idx = overlay.page.min(overlay.pages.len().saturating_sub(1));
-        let page = overlay.pages.get(idx)?;
-        let visible_shortcuts = page
-            .shortcuts
-            .len()
-            .saturating_sub(overlay.shortcut_offset)
-            .min(capacities.shortcuts);
-        Some(HelpOverlaySnapshot {
-            total_shortcuts: page.shortcuts.len(),
-            visible_shortcuts,
-            shortcut_offset: overlay.shortcut_offset,
-            error_offset: overlay.error_offset,
-            visible_errors: page.errors.len(),
-            total_errors: page.total_errors,
-            current_page: page.current_page,
-            total_pages: page.total_pages,
-            summary: page.summary.clone(),
-        })
     }
 }

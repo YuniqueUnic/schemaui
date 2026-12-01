@@ -66,7 +66,7 @@ fn sample_form_state() -> FormState {
         sections: vec![section("site_main", "Site", 0, site_fields)],
     };
 
-    FormState::from_roots_for_test(vec![root_general, root_site])
+    FormState::from_roots(vec![root_general, root_site])
 }
 
 fn focused_pointer(form: &FormState) -> String {

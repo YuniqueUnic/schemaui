@@ -1,64 +1,14 @@
-use std::{fs, path::PathBuf};
-
 use jsonschema::validator_for;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::{
-    tui::{
-        model::{FieldKind, form_schema_from_ui_ast},
-        state::FormState,
-    },
-    ui_ast::build_ui_ast,
+use crate::tests::tui::fixtures::{
+    MATRIX_SCHEMA_PTR, runtime_form_state, wrapped_example_fragment,
 };
+use crate::tui::model::FieldKind;
 
 const ULTRA_DEEP_SCHEMA_PTR: &str = "/properties/level1/properties/level2/properties/config/oneOf/1/properties/settings/properties/level3/properties/level4/properties/level5/properties/ultraDeep";
-const MATRIX_SCHEMA_PTR: &str = "/properties/level1/properties/level2/properties/config/oneOf/1/properties/settings/properties/level3/properties/level4/properties/matrix";
 const ULTRA_DEEP_PTR: &str = "/ultraDeep";
 const MATRIX_PTR: &str = "/matrix";
-
-fn ultra_complex_schema_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("examples")
-        .join("ultra-complex.schema.json")
-}
-
-fn load_ultra_complex_schema() -> Value {
-    let contents = fs::read_to_string(ultra_complex_schema_path()).expect("ultra schema readable");
-    serde_json::from_str(&contents).expect("ultra schema json")
-}
-
-fn wrap_property_schema(root_schema: &Value, field_name: &str, property_schema: Value) -> Value {
-    let mut wrapped = json!({
-        "type": "object",
-        "properties": {
-            field_name: property_schema
-        }
-    });
-    if let Some(definitions) = root_schema
-        .get("definitions")
-        .cloned()
-        .or_else(|| root_schema.get("$defs").cloned())
-        && let Some(object) = wrapped.as_object_mut()
-    {
-        object.insert("definitions".to_string(), definitions.clone());
-    }
-    wrapped
-}
-
-fn wrapped_example_fragment(pointer: &str, field_name: &str) -> Value {
-    let root_schema = load_ultra_complex_schema();
-    let fragment = root_schema
-        .pointer(pointer)
-        .cloned()
-        .unwrap_or_else(|| panic!("schema fragment {pointer} not found"));
-    wrap_property_schema(&root_schema, field_name, fragment)
-}
-
-fn runtime_form_state(schema: &Value) -> FormState {
-    let ast = build_ui_ast(schema).expect("ui ast");
-    let form_schema = form_schema_from_ui_ast(&ast);
-    FormState::from_schema(&form_schema)
-}
 
 #[test]
 fn ultra_complex_const_discriminants_autofill_without_manual_kind_input() {

@@ -1,4 +1,5 @@
 use crate::tui::state::layout_nav::{NavRoot, NavSection};
+use crate::tui::state::visibility::Visibility;
 
 use super::FormState;
 
@@ -10,17 +11,19 @@ enum LayoutFocus {
 
 impl FormState {
     pub fn focus_first_field_with_layout(&mut self) -> bool {
+        let visibility = Visibility::new(self);
         let target = self.layout_nav.as_ref().and_then(|nav| {
             nav.roots.iter().find_map(|root| {
                 root.sections
                     .iter()
-                    .find_map(|section| self.layout_section_target(root, section))
+                    .find_map(|section| self.layout_section_target(root, section, &visibility))
             })
         });
         target.is_some_and(|target| self.focus_layout_target(target))
     }
 
     pub(super) fn focus_next_section_with_layout(&mut self, delta: i32) -> bool {
+        let visibility = Visibility::new(self);
         let Some(nav) = &self.layout_nav else {
             return false;
         };
@@ -29,7 +32,7 @@ impl FormState {
             .iter()
             .flat_map(|root| root.sections.iter().map(move |section| (root, section)))
             .filter_map(|(root, section)| {
-                self.layout_section_target(root, section)
+                self.layout_section_target(root, section, &visibility)
                     .map(|target| (root, section, target))
             })
             .collect();
@@ -45,6 +48,7 @@ impl FormState {
     }
 
     pub(super) fn focus_next_root_with_layout(&mut self, delta: i32) -> bool {
+        let visibility = Visibility::new(self);
         let Some(nav) = &self.layout_nav else {
             return false;
         };
@@ -54,7 +58,7 @@ impl FormState {
             .filter_map(|root| {
                 root.sections
                     .iter()
-                    .find_map(|section| self.layout_section_target(root, section))
+                    .find_map(|section| self.layout_section_target(root, section, &visibility))
                     .map(|target| (root, target))
             })
             .collect();
@@ -70,15 +74,17 @@ impl FormState {
         self.focus_layout_target(target)
     }
 
-    fn layout_section_target(&self, root: &NavRoot, section: &NavSection) -> Option<LayoutFocus> {
+    fn layout_section_target(
+        &self,
+        root: &NavRoot,
+        section: &NavSection,
+        visibility: &Visibility,
+    ) -> Option<LayoutFocus> {
         if let Some((root_index, section_index)) = self.layout_section_position(root, section) {
             let state = &self.roots[root_index].sections[section_index];
-            if self.section_is_visible(state)
+            if visibility.path(&state.path)
                 && state.presentation.content.is_some()
-                && !state
-                    .fields
-                    .iter()
-                    .any(|field| self.field_is_visible(field))
+                && !state.fields.iter().any(|field| visibility.field(field))
             {
                 return Some(LayoutFocus::Section {
                     root: root_index,
@@ -92,7 +98,7 @@ impl FormState {
             .chain(&section.pointers)
             .find(|pointer| {
                 self.field_by_pointer(pointer)
-                    .is_some_and(|field| self.field_is_visible(field))
+                    .is_some_and(|field| visibility.field(field))
             })
             .cloned()
             .map(LayoutFocus::Field)

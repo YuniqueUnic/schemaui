@@ -11,50 +11,12 @@ use crate::{
 };
 
 fn composite_list_field() -> FieldState {
-    let variants = vec![
-        CompositeVariant {
-            id: "target".to_string(),
-            title: "Target object".to_string(),
-            description: None,
-            schema: json!({
-                "type": "object",
-                "properties": {
-                    "url": {"type": "string"}
-                }
-            }),
-            layout: CompositeVariantLayout::ObjectFields,
-        },
-        CompositeVariant {
-            id: "string".to_string(),
-            title: "String entry".to_string(),
-            description: None,
-            schema: json!({"type": "string"}),
-            layout: CompositeVariantLayout::ValueField,
-        },
-        CompositeVariant {
-            id: "integer".to_string(),
-            title: "Integer entry".to_string(),
-            description: None,
-            schema: json!({"type": "integer"}),
-            layout: CompositeVariantLayout::ValueField,
-        },
-    ];
-    let template = CompositeField {
-        mode: CompositeMode::AnyOf,
-        variants,
-    };
-    FieldState::from_schema(FieldSchema {
-        name: "deepItems".to_string(),
-        path: vec!["deepItems".to_string()],
-        pointer: "/deepItems".to_string(),
-        title: "Deep Items".to_string(),
-        description: None,
-        kind: FieldKind::Array(Box::new(FieldKind::Composite(Box::new(template)))),
-        required: false,
-        default: None,
-        presentation: Default::default(),
-        metadata: HashMap::new(),
-    })
+    let form = super::super::fixtures::runtime_form_state(&json!({
+        "type": "object", "properties": {"deepItems": super::super::fixtures::composite_list_schema()}
+    }));
+    form.field_by_pointer("/deepItems")
+        .expect("composite list")
+        .clone()
 }
 
 #[test]

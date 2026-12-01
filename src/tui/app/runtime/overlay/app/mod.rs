@@ -1,7 +1,5 @@
+use crate::tui::app::runtime::Modal;
 use anyhow::Result;
-
-#[cfg(all(test, feature = "json"))]
-use crate::tui::app::runtime::overlay::state::OverlayFocusMode;
 
 use crate::tui::app::runtime::App;
 use crate::tui::app::validation::{ValidationOutcome, validate_form};
@@ -47,7 +45,7 @@ impl App {
         let Some(mut overlay) = self.overlay_stack.pop() else {
             return;
         };
-        self.popup = None;
+        self.modal = Modal::None;
         if commit {
             if let Err(message) = Self::validate_overlay_before_commit(&mut overlay) {
                 self.status.set_raw(&message);
@@ -210,34 +208,6 @@ impl App {
         self.set_overlay_status_message();
         self.refresh_list_overlay_panel();
         true
-    }
-}
-
-#[cfg(all(test, feature = "json"))]
-impl App {
-    pub(crate) fn overlay_depth_for_test(&self) -> usize {
-        self.overlay_depth()
-    }
-
-    pub(crate) fn open_overlay_for_test(&mut self) {
-        self.try_open_composite_editor();
-    }
-
-    pub(crate) fn active_overlay_form_state_for_test(
-        &mut self,
-    ) -> Option<&mut crate::tui::state::FormState> {
-        self.active_overlay_mut()
-            .map(|overlay| overlay.form_state_mut())
-    }
-
-    pub(crate) fn overlay_entry_focus_for_test(&self) -> Option<bool> {
-        self.active_overlay()
-            .map(|overlay| overlay.focus_mode() == OverlayFocusMode::EntryTabs)
-    }
-
-    pub(crate) fn overlay_selected_entry_for_test(&self) -> Option<usize> {
-        self.active_overlay()
-            .and_then(|overlay| overlay.entry_tabs_selected())
     }
 }
 

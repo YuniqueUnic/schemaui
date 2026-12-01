@@ -1,4 +1,5 @@
 use crate::tui::app::runtime::App;
+use crate::tui::app::runtime::Modal;
 use crate::tui::app::runtime::overlay::editor::CompositeEditorOverlay;
 use crate::tui::app::runtime::overlay::state::{
     CompositeOverlayTarget, OverlayHost, OverlaySession,
@@ -85,7 +86,7 @@ impl App {
                             overlay.set_variant_tabs(labels, indices, selected);
                         }
                         let _ = field;
-                        self.popup = None;
+                        self.modal = Modal::None;
                         self.overlay_stack.push(overlay);
                         self.initialize_active_overlay();
                     }
@@ -115,7 +116,7 @@ impl App {
                             overlay.set_variant_tabs(labels, indices, selected);
                         }
                         let _ = field;
-                        self.popup = None;
+                        self.modal = Modal::None;
                         self.overlay_stack.push(overlay);
                         self.initialize_active_overlay();
                     }
@@ -127,7 +128,7 @@ impl App {
                 let label = field.schema.display_label();
                 match field.open_key_value_editor() {
                     Ok(context) => {
-                        self.popup = None;
+                        self.modal = Modal::None;
                         let mut overlay = CompositeEditorOverlay::new(
                             pointer,
                             label,
@@ -159,7 +160,7 @@ impl App {
                 let label = field.schema.display_label();
                 match field.open_scalar_array_editor() {
                     Ok(context) => {
-                        self.popup = None;
+                        self.modal = Modal::None;
                         let mut overlay = CompositeEditorOverlay::new(
                             pointer,
                             label,

@@ -1,4 +1,5 @@
 use super::{FieldState, FormState, RootSectionState, SectionState};
+use crate::tui::state::visibility::Visibility;
 
 impl FormState {
     pub fn root_index(&self) -> usize {
@@ -69,6 +70,12 @@ impl FormState {
 
     pub fn active_section_mut(&mut self) -> Option<(&mut SectionState, usize)> {
         self.normalize_focus();
+        self.invalidate_visibility();
+        self.selected_section_mut()
+    }
+
+    // Drawing only changes scroll_offset. Field edits use active_section_mut.
+    pub(crate) fn selected_section_mut(&mut self) -> Option<(&mut SectionState, usize)> {
         let root_index = self.root_index();
         let section_index = self.section_index();
         let field_index = self.field_index();
@@ -81,14 +88,18 @@ impl FormState {
     pub fn focused_field_mut(&mut self) -> Option<&mut FieldState> {
         self.normalize_focus();
         self.focused_field()?;
-        let (section, index) = self.active_section_mut()?;
+        self.invalidate_visibility();
+        let (section, index) = self.selected_section_mut()?;
         section.fields.get_mut(index)
     }
 
     pub fn focused_field(&self) -> Option<&FieldState> {
-        self.active_section()
+        let visibility = Visibility::new(self);
+        self.active_root()
+            .and_then(|root| root.sections.get(self.section_index()))
+            .filter(|section| visibility.path(&section.path))
             .and_then(|section| section.fields.get(self.field_index()))
-            .filter(|field| self.field_is_visible(field))
+            .filter(|field| visibility.field(field))
     }
 
     pub fn focus_next_field(&mut self) {
@@ -245,6 +256,10 @@ impl FormState {
     }
 
     pub(crate) fn normalize_focus(&mut self) {
+        self.with_visibility(Self::normalize_visible_focus);
+    }
+
+    fn normalize_visible_focus(&mut self) {
         if self.roots.is_empty() {
             return;
         }
@@ -326,11 +341,12 @@ impl FormState {
     }
 
     fn focus_positions(&self) -> Vec<(usize, usize, usize)> {
+        let visibility = Visibility::new(self);
         let mut positions = Vec::new();
         for (root_idx, root) in self.roots.iter().enumerate() {
             for (section_idx, section) in root.sections.iter().enumerate() {
                 for (field_idx, field) in section.fields.iter().enumerate() {
-                    if self.field_is_visible(field) {
+                    if visibility.field(field) {
                         positions.push((root_idx, section_idx, field_idx));
                     }
                 }
@@ -349,16 +365,11 @@ impl FormState {
     }
 
     fn focusable_section_positions(&self) -> Vec<(usize, usize)> {
+        let visibility = Visibility::new(self);
         let mut positions = Vec::new();
         for (root_idx, root) in self.roots.iter().enumerate() {
             for (section_idx, section) in root.sections.iter().enumerate() {
-                if self.section_is_visible(section)
-                    && (section.presentation.content.is_some()
-                        || section
-                            .fields
-                            .iter()
-                            .any(|field| self.field_is_visible(field)))
-                {
+                if visibility.focusable(section) {
                     positions.push((root_idx, section_idx));
                 }
             }
@@ -367,10 +378,11 @@ impl FormState {
     }
 
     fn all_section_positions(&self) -> Vec<(usize, usize)> {
+        let visibility = Visibility::new(self);
         let mut positions = Vec::new();
         for (root_idx, root) in self.roots.iter().enumerate() {
             for (section_idx, section) in root.sections.iter().enumerate() {
-                if self.section_is_visible(section) {
+                if visibility.path(&section.path) {
                     positions.push((root_idx, section_idx));
                 }
             }
@@ -379,33 +391,21 @@ impl FormState {
     }
 
     fn section_has_fields(&self, root_idx: usize, section_idx: usize) -> bool {
+        let visibility = Visibility::new(self);
         self.roots
             .get(root_idx)
             .and_then(|root| root.sections.get(section_idx))
-            .map(|section| {
-                self.section_is_visible(section)
-                    && (section.presentation.content.is_some()
-                        || section
-                            .fields
-                            .iter()
-                            .any(|field| self.field_is_visible(field)))
-            })
+            .map(|section| visibility.focusable(section))
             .unwrap_or(false)
     }
 
     fn first_focusable_section_in_root(&self, root_idx: usize) -> Option<usize> {
+        let visibility = Visibility::new(self);
         self.roots.get(root_idx).and_then(|root| {
             root.sections
                 .iter()
                 .enumerate()
-                .find(|(_, section)| {
-                    self.section_is_visible(section)
-                        && (section.presentation.content.is_some()
-                            || section
-                                .fields
-                                .iter()
-                                .any(|field| self.field_is_visible(field)))
-                })
+                .find(|(_, section)| visibility.focusable(section))
                 .map(|(idx, _)| idx)
         })
     }

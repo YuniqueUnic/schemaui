@@ -10,28 +10,27 @@ pub struct NodePresentation {
     pub bounds: Option<FieldBounds>,
     pub content: Option<RichContent>,
     pub visible_when: Option<VisibleWhen>,
-    pub multiline: bool,
     pub enum_details: Vec<EnumDetail>,
 }
 
 impl NodePresentation {
     pub fn is_multiline(&self) -> bool {
-        match self.control {
-            Some(FieldControl::Textarea | FieldControl::Mermaid) => true,
-            Some(FieldControl::Text) => false,
-            _ => self.multiline,
-        }
+        matches!(
+            self.control,
+            Some(FieldControl::Textarea | FieldControl::Mermaid)
+        )
     }
 }
 
 impl From<&UiNode> for NodePresentation {
     fn from(node: &UiNode) -> Self {
+        let field = Self::from(&node.kind);
         Self {
-            control: node.control,
+            control: node.control.or(field.control),
             bounds: node.bounds.clone(),
             content: node.content.clone(),
             visible_when: node.visible_when.clone(),
-            ..Self::from(&node.kind)
+            ..field
         }
     }
 }
@@ -51,7 +50,7 @@ impl From<&UiNodeKind> for NodePresentation {
             _ => (false, Vec::new()),
         };
         Self {
-            multiline,
+            control: multiline.then_some(FieldControl::Textarea),
             enum_details,
             ..Self::default()
         }
