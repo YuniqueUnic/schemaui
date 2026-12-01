@@ -26,8 +26,7 @@ impl RecordArchive {
         if entries.is_empty() {
             return Ok(None);
         }
-        let mut schema = OutputOptions::new(format).render(schema)?;
-        schema.push('\n');
+        let schema = OutputOptions::new(format).render(schema)?;
         let mut stderr = io::stderr().lock();
         for entry in &entries {
             path_line(&mut stderr, b"schemaui: record schema ", &entry.schema)?;

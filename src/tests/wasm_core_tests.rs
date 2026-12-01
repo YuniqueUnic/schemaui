@@ -48,7 +48,7 @@ fn validate_reports_ok_and_errors_like_the_http_route() {
 #[test]
 fn render_serializes_to_the_requested_format() {
     let result = render(json!({ "name": "alice" }), "json", false).expect("json is always on");
-    assert_eq!(result.payload, r#"{"name":"alice"}"#);
+    assert_eq!(result.payload, "{\"name\":\"alice\"}\n");
 }
 
 #[test]

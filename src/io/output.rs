@@ -55,6 +55,7 @@ impl OutputOptions {
         self
     }
 
+    /// Serialize a complete document ending with a newline.
     pub fn render(&self, value: &Value) -> Result<String> {
         serialize_value(value, self)
     }
@@ -89,7 +90,7 @@ pub fn emit(value: &Value, options: &OutputOptions) -> Result<()> {
 }
 
 fn serialize_value(value: &Value, options: &OutputOptions) -> Result<String> {
-    match options.format {
+    let mut payload = match options.format {
         #[cfg(feature = "json")]
         DocumentFormat::Json => {
             if options.pretty {
@@ -109,7 +110,12 @@ fn serialize_value(value: &Value, options: &OutputOptions) -> Result<String> {
         }
         #[cfg(feature = "toml")]
         DocumentFormat::Toml => serialize_toml(value, options.pretty),
+    }?;
+
+    if !payload.ends_with('\n') {
+        payload.push('\n');
     }
+    Ok(payload)
 }
 
 #[cfg(feature = "toml")]
@@ -174,8 +180,7 @@ fn write_payload(destination: &OutputDestination, payload: &str) -> Result<()> {
             let mut stdout = io::stdout();
             stdout
                 .write_all(payload.as_bytes())
-                .and_then(|_| stdout.write_all(b"\n"))
-                .context("failed to flush stdout")?;
+                .context("failed to write stdout")?;
             stdout.flush().context("failed to flush stdout")
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -183,7 +188,6 @@ fn write_payload(destination: &OutputDestination, payload: &str) -> Result<()> {
             use std::fs::File;
             let mut file = File::create(path)?;
             file.write_all(payload.as_bytes())?;
-            file.write_all(b"\n")?;
             file.flush()?;
             Ok(())
         }

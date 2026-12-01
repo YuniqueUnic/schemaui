@@ -16,10 +16,15 @@ fn writes_to_stdout_noop_when_not_configured() {
 
 #[test]
 fn renders_payload_without_writing() {
-    let options = OutputOptions::default();
-    let payload = options.render(&json!({"ok": true})).unwrap();
-    let parsed = parse_document_str(&payload, options.format).unwrap();
-    assert_eq!(parsed, json!({"ok": true}));
+    let value = json!({"ok": true});
+    for format in DocumentFormat::available_formats() {
+        let payload = OutputOptions::new(format).render(&value).unwrap();
+        assert!(
+            payload.ends_with('\n') && !payload.ends_with("\n\n"),
+            "{payload:?}"
+        );
+        assert_eq!(parse_document_str(&payload, format).unwrap(), value);
+    }
 }
 
 #[test]
@@ -40,9 +45,24 @@ fn writes_to_file_destination() {
     };
     crate::io::output::emit(&json!({"ok": true}), &options).unwrap();
     let contents = fs::read_to_string(&path).unwrap();
+    assert_eq!(contents, options.render(&json!({"ok": true})).unwrap());
     let parsed = parse_document_str(&contents, options.format).unwrap();
     assert_eq!(parsed, json!({"ok": true}));
     let _ = fs::remove_file(path);
+}
+
+#[cfg(feature = "yaml")]
+#[test]
+fn yaml_preserves_trailing_newlines_in_the_last_block_scalar() {
+    for value in [json!("first\nsecond\n\n"), json!({"lines": ["\n\n"]})] {
+        let payload = OutputOptions::new(DocumentFormat::Yaml)
+            .render(&value)
+            .unwrap();
+        assert_eq!(
+            parse_document_str(&payload, DocumentFormat::Yaml).unwrap(),
+            value
+        );
+    }
 }
 
 #[cfg(feature = "toml")]
@@ -59,8 +79,8 @@ fn toml_omits_null_object_properties() {
     let pretty = render_toml(&value, true).expect("pretty toml should omit object nulls");
     let compact = render_toml(&value, false).expect("compact toml should omit object nulls");
 
-    assert!(!pretty.contains("myprop"), "pretty payload: {pretty:?}");
-    assert!(!compact.contains("myprop"), "compact payload: {compact:?}");
+    assert_eq!(pretty, "\n");
+    assert_eq!(compact, "\n");
     assert_eq!(
         parse_document_str(&pretty, DocumentFormat::Toml).unwrap(),
         json!({})
