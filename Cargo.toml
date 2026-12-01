@@ -42,7 +42,7 @@ wasm = []
 
 all_formats = ["json", "yaml", "toml"]
 json = []
-yaml = ["dep:serde_yaml"]
+yaml = ["dep:serde-saphyr"]
 toml = ["dep:toml"]
 
 # Sanitised rich content for schema-authored figures and prose (raw SVG,
@@ -80,7 +80,7 @@ ts-rs = { version = "12", optional = true, features = ["serde-compat"] }
 
 # For serialization formats
 serde_json = { version = "1", features = ["preserve_order"] }
-serde_yaml = { version = "0.9", optional = true }
+serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize", "serialize"], optional = true }
 toml = { version = "1", optional = true }
 
 # For rich content (feature `rich` / `mermaid`)

@@ -90,6 +90,11 @@ schemaui completion powershell > ~/.config/powershell/completions/_schemaui.ps1
 - `json`、`yaml`、`toml` 都是真实的 feature
   gate；三者全关时，编译会直接报清晰错误。
 
+YAML 中不带引号的十进制整数超过 `u64::MAX`
+时会按浮点数读取，可能丢失精度。给整数加上引号可以按文本保留每一位数字，也可以加上
+`!!int`，让解析器在整数越界时报错。带自定义标签的值会被拒绝，本地标签（`!widget`）和全局标签（`!<tag:example.org,2026:item>`）都一样，因为
+JSON 无法保留标签。
+
 ### 配置 schema 自动检测
 
 当只传 `--config` 时，`schemaui-cli` 会先扫描配置中的 schema 声明，再回退到
@@ -235,7 +240,7 @@ match ui.run_tui()? {
 | Feature                          | 作用                                           |
 | -------------------------------- | ---------------------------------------------- |
 | `json`                           | 启用 JSON 解析/序列化以及 JSON 格式探测。      |
-| `yaml`                           | 通过 `serde_yaml` 启用 YAML 解析/序列化。      |
+| `yaml`                           | 通过 `serde-saphyr` 启用 YAML 解析/序列化。    |
 | `toml`                           | 通过 `toml` 启用 TOML 解析/序列化。            |
 | `web`                            | 启用浏览器 UI 子命令以及内嵌 HTTP 运行时。     |
 | `full`                           | 便利组合：启用 `json`、`yaml`、`toml`、`web`。 |

@@ -157,6 +157,12 @@ Constraints enforced by code:
 - `json`, `yaml`, and `toml` are all real feature gates. Keep at least one of
   them enabled; disabling all three fails the build with a clear error.
 
+In YAML, an unquoted decimal integer above `u64::MAX` can lose precision when
+read as a floating-point number. Quote it to preserve every digit as text, or
+add `!!int` to reject the out-of-range value. A value with a custom tag, local
+(`!widget`) or global (`!<tag:example.org,2026:item>`), is rejected, because
+JSON cannot keep the tag.
+
 ### Config schema auto-detection
 
 When only `--config` is provided, `schemaui-cli` scans the config for a schema
@@ -389,7 +395,7 @@ remaining budget (saturating at zero) for the countdown display, and
 | Feature                            | Effect                                                            |
 | ---------------------------------- | ----------------------------------------------------------------- |
 | `json`                             | Enables JSON parsing/serialization and JSON format probes.        |
-| `yaml`                             | Adds YAML parsing/serialization via `serde_yaml`.                 |
+| `yaml`                             | Adds YAML parsing/serialization via `serde-saphyr`.               |
 | `toml`                             | Adds TOML parsing/serialization via `toml`.                       |
 | `web`                              | Enables the browser UI subcommands and the embedded HTTP runtime. |
 | `full`                             | Convenience feature: enables `json`, `yaml`, `toml`, and `web`.   |

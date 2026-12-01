@@ -99,7 +99,14 @@ fn serialize_value(value: &Value, options: &OutputOptions) -> Result<String> {
             }
         }
         #[cfg(feature = "yaml")]
-        DocumentFormat::Yaml => serde_yaml::to_string(value).context("failed to serialize YAML"),
+        DocumentFormat::Yaml => {
+            let options = serde_saphyr::ser_options! {
+                yaml_12: true,
+                no_lang_directive: true,
+                folded_wrap_chars: usize::MAX,
+            };
+            serde_saphyr::to_string_with_options(value, options).context("failed to serialize YAML")
+        }
         #[cfg(feature = "toml")]
         DocumentFormat::Toml => serialize_toml(value, options.pretty),
     }

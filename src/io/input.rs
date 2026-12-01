@@ -16,7 +16,17 @@ pub fn parse_document_str(contents: &str, format: DocumentFormat) -> Result<Valu
         }
         #[cfg(feature = "yaml")]
         DocumentFormat::Yaml => {
-            serde_yaml::from_str::<Value>(contents).with_context(|| "failed to parse YAML document")
+            let options = serde_saphyr::options! {
+                strict_booleans: true,
+                leading_zero_numbers_as_strings: true,
+                underscored_numbers_as_strings: true,
+                merge_keys: serde_saphyr::MergeKeyPolicy::AsOrdinary,
+                duplicate_keys: serde_saphyr::DuplicateKeyPolicy::PassThrough,
+                non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::PassThrough,
+                reject_unsupported_tags: true,
+            };
+            serde_saphyr::from_str_with_options(contents, options)
+                .context("failed to parse YAML document")
         }
         #[cfg(feature = "toml")]
         DocumentFormat::Toml => toml::from_str::<toml::Value>(contents)
