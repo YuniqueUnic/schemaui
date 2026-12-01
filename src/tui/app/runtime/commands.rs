@@ -38,6 +38,10 @@ impl App {
             AppCommand::ResetStatus => {
                 self.status.ready();
             }
+            AppCommand::ViewContent => {
+                self.open_content_viewer();
+                return true;
+            }
             AppCommand::ShowHelp => {
                 self.toggle_help_overlay();
                 return true;
@@ -86,6 +90,24 @@ impl App {
         }
     }
 
+    pub(super) fn handle_paste(&mut self, text: &str) {
+        if self.content_viewer.is_some() || self.help_overlay.is_some() || self.popup.is_some() {
+            return;
+        }
+        if self.overlay_depth() > 0 {
+            self.handle_overlay_paste(text);
+        } else if let Some(field) = self.form_state.focused_field_mut()
+            && field.paste(text)
+        {
+            let pointer = field.schema.pointer.clone();
+            self.exit_armed = false;
+            self.status.editing(&field.schema.display_label());
+            if self.options.auto_validate {
+                self.dispatch_form_command(FormCommand::FieldEdited { pointer });
+            }
+        }
+    }
+
     pub(super) fn handle_key(&mut self, key: KeyEvent) -> Result<()> {
         if key.kind != KeyEventKind::Press {
             return Ok(());
@@ -107,12 +129,25 @@ impl App {
             return Ok(());
         }
 
+        if self.handle_content_viewer_key(&key) {
+            return Ok(());
+        }
+
         if self.handle_popup_key(key)? {
             return Ok(());
         }
 
         if self.overlay_depth() > 0 {
             self.handle_composite_editor_key(key)?;
+            return Ok(());
+        }
+
+        if self
+            .form_state
+            .focused_field()
+            .is_some_and(|field| field.captures_key(&key))
+        {
+            self.handle_field_input(&key);
             return Ok(());
         }
 
