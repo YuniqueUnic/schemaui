@@ -941,8 +941,9 @@ Deep dive: [`docs/en/cli_usage.md`](./docs/en/cli_usage.md) · Chinese:
 
 ## Development
 
-- Run `cargo fmt && cargo test` regularly; most modules embed their tests by
-  `include!`ing files from `tests/` so private APIs stay covered.
+- Run `cargo fmt --all -- --check` and `cargo test --workspace -F full --locked`
+  from the repository root. For focused Rust, Web UI, feature-matrix and
+  packaging checks, see the [test guide](./tests/README.md).
 - Keep modules below ~600 LOC (hard cap 800). Split helpers as soon as behavior
   grows to keep KISS intact.
 - Prefer mature crates (`serde_*`, `schemars`, `jsonschema`, `ratatui`,

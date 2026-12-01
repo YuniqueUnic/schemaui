@@ -876,8 +876,9 @@ schemaui \
 
 ## 开发
 
-- 定期运行`cargo fmt && cargo test`；大多数模块通过`include!`嵌入`tests/`中的文件，以覆盖私有
-  API。
+- 在仓库根目录运行 `cargo fmt --all -- --check` 和
+  `cargo test --workspace -F full --locked`。单独运行 Rust 集成测试、Web
+  组件测试、feature 组合检查和打包测试的命令见[测试指南](./tests/README.md)。
 - 将模块保持在约 600 行代码以下（硬上限
   800）。一旦行为增长，就拆分帮助程序，以保持 KISS 完整。
 - 优先使用成熟的库（`serde_*`、`schemars`、`jsonschema`、`ratatui`、`crossterm`、`once_cell`），除非更改微不足道，否则不要编写定制代码。
