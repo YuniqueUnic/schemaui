@@ -47,3 +47,23 @@ Web 组件和会话操作的 Vitest 测试位于 `web/ui/src/`，Node.js 版本�
 pnpm --dir web/ui install --frozen-lockfile
 pnpm --dir web/ui test
 ```
+
+## Web 浏览器端到端测试
+
+Playwright 使用无头 Chromium 操作 CLI 内嵌的网页。每个用例用独立目录启动一个
+`schemaui web --port 0`
+进程，从标准错误读取实际地址，并检查页面、进程退出码、标准输出和输出文件。测试覆盖嵌套字段预览、标量和对象数组、提交与放弃修改、服务中断，以及富内容图示的悬停、打开和焦点恢复。
+
+先初始化上文的子模块，再从仓库根目录安装依赖并运行。Linux 首次安装 Chromium
+时加上 `--with-deps` 以安装系统依赖。
+
+```bash
+pnpm --dir web/ui install --frozen-lockfile
+pnpm --dir web/ui exec playwright install --only-shell chromium
+pnpm --dir web/ui run test:journeys
+```
+
+`test:journeys` 先构建内嵌网页和 CLI，再运行全部用例。重复验证可用
+`pnpm --dir web/ui run test:journeys --repeat-each=10`，这只构建一次。要查看最近一次运行的
+HTML 报告和失败用例的 trace，从仓库根目录运行
+`pnpm --dir web/ui exec playwright show-report ../../.cache/web-journeys/report`。
