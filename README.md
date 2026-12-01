@@ -374,7 +374,7 @@ References:
 
 ```toml
 [dependencies]
-schemaui = "0.17.0"
+schemaui = "0.17.1"
 serde_json = "1"
 ```
 
