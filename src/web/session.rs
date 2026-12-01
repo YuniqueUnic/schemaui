@@ -2,10 +2,7 @@ use std::{
     future::IntoFuture,
     net::{IpAddr, SocketAddr},
     path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
     time::Instant,
 };
 
@@ -36,6 +33,9 @@ use crate::schema::metadata::root_schema_header;
 
 use super::assets::{EmbeddedAssets, FilesystemAssets, WebAssetProvider};
 use super::theme::Theme;
+use submission::{SessionData, post_exit, post_save};
+
+mod submission;
 use crate::core::frontend::SessionOutcome;
 use crate::ui_ast::{UiAst, UiAstBundle, UiLayout, build_ui_ast_bundle};
 
@@ -430,7 +430,7 @@ impl SessionWiring {
         let state = self.state.clone();
         runtime.spawn(async move {
             tokio::time::sleep_until(deadline.into()).await;
-            state.time_out().await;
+            state.data.lock().await.time_out();
         });
     }
 }
@@ -458,15 +458,10 @@ fn build_session_wiring(config: WebSessionConfig) -> Result<SessionWiring> {
         ui_ast: Arc::new(ui_ast),
         layout: Arc::new(layout),
         rich,
-        data: Arc::new(Mutex::new(data)),
+        data: Arc::new(Mutex::new(SessionData::new(data, result_tx, shutdown_tx))),
         schema: Arc::new(schema),
         formats: DocumentFormat::available_formats(),
         validator,
-        finish_line: Arc::new(FinishLine {
-            result: Mutex::new(Some(result_tx)),
-            shutdown: Mutex::new(Some(shutdown_tx)),
-        }),
-        finished: Arc::new(AtomicBool::new(false)),
         asset_provider,
         deadline,
         theme: theme.map(Arc::new),
@@ -530,47 +525,14 @@ struct SharedState {
     ui_ast: Arc<UiAst>,
     layout: Arc<UiLayout>,
     rich: Option<RichAssets>,
-    data: Arc<Mutex<Value>>,
+    data: Arc<Mutex<SessionData>>,
     schema: Arc<Value>,
     formats: Vec<DocumentFormat>,
     validator: Arc<Validator>,
-    finish_line: Arc<FinishLine>,
-    finished: Arc<AtomicBool>,
     asset_provider: Arc<dyn WebAssetProvider>,
     deadline: Option<Instant>,
     theme: Option<Arc<Theme>>,
     draft: Option<Arc<SessionDraft>>,
-}
-
-impl SharedState {
-    /// End the session because its deadline passed. Reports `TimedOut` rather
-    /// than the data collected so far: a half-filled form is not an answer, and
-    /// conflating the two would let a caller persist one as if it were real.
-    ///
-    /// The draft is deliberately left on disk. A deadline firing is exactly
-    /// when an unfinished form is worth recovering.
-    async fn time_out(&self) {
-        if self.finished.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        self.finish_line.complete(SessionOutcome::TimedOut).await;
-    }
-}
-
-struct FinishLine {
-    result: Mutex<Option<oneshot::Sender<SessionOutcome>>>,
-    shutdown: Mutex<Option<oneshot::Sender<()>>>,
-}
-
-impl FinishLine {
-    async fn complete(&self, outcome: SessionOutcome) {
-        if let Some(tx) = self.result.lock().await.take() {
-            let _ = tx.send(outcome);
-        }
-        if let Some(tx) = self.shutdown.lock().await.take() {
-            let _ = tx.send(());
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -627,7 +589,7 @@ async fn build_session(state: &SharedState) -> SessionResponse {
         title: state.title.clone(),
         description: state.description.clone(),
         ui_ast: (*state.ui_ast).clone(),
-        data: state.data.lock().await.clone(),
+        data: state.data.lock().await.current().clone(),
         formats: state.formats.iter().map(|f| f.to_string()).collect(),
         layout: (*state.layout).clone(),
         rich: state.rich.clone(),
@@ -656,83 +618,8 @@ async fn get_theme_css(State(state): State<SharedState>) -> Response<Body> {
         .expect("static header values are valid")
 }
 
-#[derive(Deserialize)]
-#[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
-pub(crate) struct SaveRequest {
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
-    pub data: Value,
-}
-
-/// Checkpoint the session: hold the value, and put it somewhere that outlives
-/// the process.
-///
-/// An in-memory-only save would be the more dangerous half of a promise — the
-/// user reads "saved" and stops worrying, while the only copy is in a process
-/// one crash away from gone.
-async fn post_save(
-    State(state): State<SharedState>,
-    Json(req): Json<SaveRequest>,
-) -> (StatusCode, Json<Value>) {
-    if state.finished.load(Ordering::SeqCst) {
-        return (
-            StatusCode::GONE,
-            Json(json!({"error": "session already closed"})),
-        );
-    }
-
-    if let Some(draft) = state.draft.as_ref()
-        && let Err(err) = draft.store.save(&req.data)
-    {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"error": format!("failed to write draft: {err:#}")})),
-        );
-    }
-    *state.data.lock().await = req.data;
-    (StatusCode::OK, Json(json!({"status": "saved"})))
-}
-
-#[derive(Deserialize)]
-#[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
-pub(crate) struct ExitRequest {
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
-    pub data: Value,
-    #[serde(default = "crate::web::session::default_true")]
-    pub commit: bool,
-}
-
 fn default_true() -> bool {
     true
-}
-
-async fn post_exit(
-    State(state): State<SharedState>,
-    Json(req): Json<ExitRequest>,
-) -> (StatusCode, Json<Value>) {
-    if state.finished.swap(true, Ordering::SeqCst) {
-        return (
-            StatusCode::GONE,
-            Json(json!({"error": "session already closed"})),
-        );
-    }
-
-    let final_value = if req.commit {
-        req.data
-    } else {
-        state.data.lock().await.clone()
-    };
-    // The session produced a value; whatever the caller does with it, the
-    // draft has nothing left to protect.
-    if let Some(draft) = state.draft.as_ref() {
-        draft.store.discard();
-    }
-    state
-        .finish_line
-        .complete(SessionOutcome::Completed(final_value))
-        .await;
-    (StatusCode::OK, Json(json!({"status": "closing"})))
 }
 
 #[derive(Deserialize)]

@@ -207,7 +207,8 @@ Form focus ──Ctrl+E──▶ try_open_composite_editor
 | 列表     | `Ctrl+N`、`Ctrl+D`、`Ctrl+←/→`、`Ctrl+↑/↓` | 添加/删除/选择/重新排序条目    |
 | 覆盖层   | `Ctrl+E`                                   | 为复合/键值/列表条目启动编辑器 |
 | 持久化   | `Ctrl+S`                                   | 保存 + 验证                    |
-| 退出     | `Ctrl+Q`、`Ctrl+C`                         | 准备退出 / 确认退出            |
+| 退出     | `Ctrl+Q`                                   | 保存并退出                     |
+| 退出     | `Ctrl+C`                                   | 不保存退出                     |
 
 每个快捷键都通过 `InputRouter`
 运行，因此覆盖层和主视图的行为相同，除非明确覆盖。

@@ -233,17 +233,18 @@ schemaui: record schema <ABS_PATH>
 schemaui: record answer <ABS_PATH>
 ```
 
-Saving publishes the resolved schema in `schemas/` and the submitted answer in
-`answers/`. When a session times out or exits without a value, no record is
-written. Web Force Exit returns the last saved value and records it just like a
-file destination. Both names use `<topic>-YYYYMMDD-HHMMSS.<ext>` with one local
-timestamp per run (UTC if the system cannot determine its local offset). The
-schema keeps its detected format, with JSON as the default. The answer follows
-the explicit file output format, then the config extension, then the schema
-extension, then the default format (JSON in the standard CLI). Existing records
-require `--force`. Reading selects the latest timestamp for the exact topic
-among `.json`, `.yaml`, `.yml` and `.toml` files. A missing topic reports the
-directory searched.
+When a session submits an answer, the CLI writes the resolved schema to
+`schemas/` and the answer to `answers/`. Cancellation and timeout leave both
+directories untouched. **Exit without saving** submits the last value explicitly
+saved in this session, or cancels when there was none. Defaults and restored
+drafts do not count as explicit saves. Both names use
+`<topic>-YYYYMMDD-HHMMSS.<ext>` with one local timestamp per run (UTC if the
+system cannot determine its local offset). The schema keeps its detected format,
+with JSON as the default. The answer follows the explicit file output format,
+then the config extension, then the schema extension, then the default format
+(JSON in the standard CLI). Existing records require `--force`. Reading selects
+the latest timestamp for the exact topic among `.json`, `.yaml`, `.yml` and
+`.toml` files. A missing topic reports the directory searched.
 
 ## 5. Argument Reference
 
@@ -320,6 +321,15 @@ schemaui completion bash
 - **Runtime errors** – everything else bubbles through `eyre`, so stack traces
   include context like `failed to parse config as yaml` or
   `failed to compile JSON schema`.
+- **Exit actions** – **Exit** in the browser or **Ctrl+Q** in the TUI validates
+  and submits the current answers, including edits. **Exit without saving** in
+  the browser or **Ctrl+C** in the TUI submits the last explicit save, or exits
+  with **code 130** when there was none. A save counts after a successful draft
+  write or, when no draft store is configured, after saving the value in memory.
+  Cancellation keeps an existing draft and writes no outputs or records. The
+  browser asks once when leaving unsaved edits. In the TUI, press **Ctrl+C** to
+  confirm leaving. **Ctrl+Q** submits valid edits even after a leave prompt.
+  Pressing it again on an invalid form confirms leaving.
 - **Timeouts** – `--timeout SECONDS` ends the session once the deadline passes.
   Both the TUI and the Web UI count the remaining time down in place, so the
   deadline never arrives unannounced; the Web command also states the budget on
@@ -352,15 +362,14 @@ if let Some(seconds) = cli.timeout.filter(|seconds| *seconds > 0) {
     ui = ui.with_timeout(Duration::from_secs(seconds));
 }
 
-// `run_tui`/`run_web` report *how* the session ended, not just a value: a
-// deadline firing carries no answer, and conflating the two would let a caller
-// persist a half-filled form.
+// Only a completed session has an answer to write.
 match ui.run_tui()? {
     SessionOutcome::Completed(value) => {
         if let Some(options) = output_settings.as_ref() {
             options.write(&value)?;
         }
     }
+    SessionOutcome::Cancelled => std::process::exit(130),
     SessionOutcome::TimedOut => std::process::exit(4),
 }
 ```

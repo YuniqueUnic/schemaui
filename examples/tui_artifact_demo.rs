@@ -61,6 +61,9 @@ fn main() -> Result<()> {
         SessionOutcome::Completed(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);
         }
+        SessionOutcome::Cancelled => {
+            eprintln!("tui_artifact_demo: session cancelled");
+        }
         SessionOutcome::TimedOut => {
             eprintln!("tui_artifact_demo: session timed out before saving");
         }

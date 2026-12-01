@@ -13,14 +13,14 @@ use crate::web::session::ServeOptions;
 
 /// How an interactive session ended.
 ///
-/// Frontends report this instead of a bare value so callers can tell a real
-/// save apart from a deadline firing; the two must not be conflated, because a
-/// timed-out session carries no answer to persist.
+/// Only a completed session carries a value to submit.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionOutcome {
-    /// The user finished and saved; carries the final value.
+    /// The user submitted a value.
     Completed(Value),
-    /// The session hit its deadline before the user finished.
+    /// The user ended the session without submitting a value.
+    Cancelled,
+    /// The deadline passed before the user finished.
     TimedOut,
 }
 
@@ -29,7 +29,7 @@ impl SessionOutcome {
     pub fn value(&self) -> Option<&Value> {
         match self {
             Self::Completed(value) => Some(value),
-            Self::TimedOut => None,
+            Self::Cancelled | Self::TimedOut => None,
         }
     }
 
@@ -37,7 +37,7 @@ impl SessionOutcome {
     pub fn into_value(self) -> Option<Value> {
         match self {
             Self::Completed(value) => Some(value),
-            Self::TimedOut => None,
+            Self::Cancelled | Self::TimedOut => None,
         }
     }
 
@@ -65,10 +65,9 @@ pub struct FrontendContext {
     /// Where an explicit save is checkpointed, and whether `initial_data` came
     /// back from a previous one.
     ///
-    /// The frontend owns the rule, because the frontend is where a value is
-    /// produced: write on save, discard once the session yields
-    /// [`SessionOutcome::Completed`], and leave it alone on a timeout — the one
-    /// moment an unfinished form is worth recovering.
+    /// Checkpoint explicit saves. Discard the draft on [`SessionOutcome::Completed`]
+    /// and retain it on [`SessionOutcome::Cancelled`] or [`SessionOutcome::TimedOut`].
+    /// Restoring a draft does not count as a save in the new session.
     pub draft: Option<SessionDraft>,
 }
 

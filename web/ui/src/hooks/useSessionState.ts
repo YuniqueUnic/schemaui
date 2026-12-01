@@ -4,12 +4,22 @@
  * Centralizes all session-related state using useReducer for predictable updates.
  */
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
-import type { JsonValue, SessionResponse } from "../types";
+import { useCallback, useReducer } from "react";
+import type { ExitOutcome, JsonValue, SessionResponse } from "../types";
 
 // ============================================
 // State Types
 // ============================================
+
+export type SessionOperation = {
+  kind: "saving" | "submitting" | "leaving";
+  data: JsonValue;
+};
+
+type SessionPhase =
+  | { kind: "open" | "confirming" }
+  | SessionOperation
+  | { kind: "ended"; outcome: ExitOutcome };
 
 export interface SessionState {
   // Core data
@@ -23,9 +33,7 @@ export interface SessionState {
   // Status flags
   loading: boolean;
   dirty: boolean;
-  saving: boolean;
-  exiting: boolean;
-  sessionEnded: boolean;
+  phase: SessionPhase;
 
   // Preview
   formats: string[];
@@ -55,14 +63,13 @@ type Action =
       pointer: string;
     };
   }
-  | { type: "SET_DATA"; payload: JsonValue }
-  | { type: "SET_DIRTY"; payload: boolean }
   | { type: "SET_ERRORS"; payload: Map<string, string> }
   | { type: "SET_SELECTED_POINTER"; payload: string }
   | { type: "SET_LOADING"; payload: boolean }
-  | { type: "SET_SAVING"; payload: boolean }
-  | { type: "SET_EXITING"; payload: boolean }
-  | { type: "SET_SESSION_ENDED"; payload: boolean }
+  | { type: "REQUEST_ACTION"; kind: SessionOperation["kind"] }
+  | { type: "CONFIRM_LEAVE" }
+  | { type: "REOPEN"; from: "confirming" | SessionOperation["kind"] }
+  | { type: "END_SESSION"; outcome: ExitOutcome }
   | { type: "SET_PREVIEW_FORMAT"; payload: string }
   | { type: "SET_PREVIEW_PRETTY"; payload: boolean }
   | { type: "SET_PREVIEW_PAYLOAD"; payload: string }
@@ -83,9 +90,7 @@ const initialState: SessionState = {
   errors: new Map(),
   loading: true,
   dirty: false,
-  saving: false,
-  exiting: false,
-  sessionEnded: false,
+  phase: { kind: "open" },
   formats: ["json"],
   previewFormat: "json",
   previewPretty: true,
@@ -116,12 +121,6 @@ function sessionReducer(state: SessionState, action: Action): SessionState {
         status: "Ready",
       };
 
-    case "SET_DATA":
-      return { ...state, data: action.payload };
-
-    case "SET_DIRTY":
-      return { ...state, dirty: action.payload };
-
     case "UPDATE_DATA_AND_DIRTY":
       return { ...state, data: action.payload, dirty: true };
 
@@ -134,14 +133,25 @@ function sessionReducer(state: SessionState, action: Action): SessionState {
     case "SET_LOADING":
       return { ...state, loading: action.payload };
 
-    case "SET_SAVING":
-      return { ...state, saving: action.payload };
+    case "REQUEST_ACTION":
+      if (!state.session || state.phase.kind !== "open") return state;
+      return {
+        ...state,
+        phase: action.kind === "leaving" && state.dirty
+          ? { kind: "confirming" }
+          : { kind: action.kind, data: state.data },
+      };
 
-    case "SET_EXITING":
-      return { ...state, exiting: action.payload };
+    case "CONFIRM_LEAVE":
+      if (state.phase.kind !== "confirming") return state;
+      return { ...state, phase: { kind: "leaving", data: state.data } };
 
-    case "SET_SESSION_ENDED":
-      return { ...state, sessionEnded: action.payload };
+    case "REOPEN":
+      if (state.phase.kind !== action.from) return state;
+      return { ...state, phase: { kind: "open" } };
+
+    case "END_SESSION":
+      return { ...state, phase: { kind: "ended", outcome: action.outcome } };
 
     case "SET_PREVIEW_FORMAT":
       return { ...state, previewFormat: action.payload };
@@ -162,7 +172,9 @@ function sessionReducer(state: SessionState, action: Action): SessionState {
       return { ...state, status: action.payload };
 
     case "MARK_SAVED":
-      return { ...state, dirty: false, saving: false };
+      // The user can edit again while the server is writing this snapshot.
+      if (state.phase.kind !== "saving") return state;
+      return { ...state, dirty: state.data !== state.phase.data, phase: { kind: "open" } };
 
     default:
       return state;
@@ -175,13 +187,6 @@ function sessionReducer(state: SessionState, action: Action): SessionState {
 
 export function useSessionState() {
   const [state, dispatch] = useReducer(sessionReducer, initialState);
-
-  // Use ref to always have latest dirty value (avoids stale closure issues)
-  const dirtyRef = useRef(false);
-
-  useEffect(() => {
-    dirtyRef.current = state.dirty;
-  }, [state.dirty]);
 
   // Action creators
   const actions = {
@@ -200,18 +205,8 @@ export function useSessionState() {
       [],
     ),
 
-    setData: useCallback((data: JsonValue) => {
-      dispatch({ type: "SET_DATA", payload: data });
-    }, []),
-
     updateDataAndDirty: useCallback((data: JsonValue) => {
-      dirtyRef.current = true;
       dispatch({ type: "UPDATE_DATA_AND_DIRTY", payload: data });
-    }, []),
-
-    setDirty: useCallback((dirty: boolean) => {
-      dirtyRef.current = dirty;
-      dispatch({ type: "SET_DIRTY", payload: dirty });
     }, []),
 
     setErrors: useCallback((errors: Map<string, string>) => {
@@ -226,16 +221,20 @@ export function useSessionState() {
       dispatch({ type: "SET_LOADING", payload: loading });
     }, []),
 
-    setSaving: useCallback((saving: boolean) => {
-      dispatch({ type: "SET_SAVING", payload: saving });
+    requestAction: useCallback((kind: SessionOperation["kind"]) => {
+      dispatch({ type: "REQUEST_ACTION", kind });
     }, []),
 
-    setExiting: useCallback((exiting: boolean) => {
-      dispatch({ type: "SET_EXITING", payload: exiting });
+    confirmLeave: useCallback(() => {
+      dispatch({ type: "CONFIRM_LEAVE" });
     }, []),
 
-    setSessionEnded: useCallback((ended: boolean) => {
-      dispatch({ type: "SET_SESSION_ENDED", payload: ended });
+    reopenForm: useCallback((from: "confirming" | SessionOperation["kind"]) => {
+      dispatch({ type: "REOPEN", from });
+    }, []),
+
+    endSession: useCallback((outcome: ExitOutcome) => {
+      dispatch({ type: "END_SESSION", outcome });
     }, []),
 
     setPreviewFormat: useCallback((format: string) => {
@@ -263,7 +262,6 @@ export function useSessionState() {
     }, []),
 
     markSaved: useCallback(() => {
-      dirtyRef.current = false;
       dispatch({ type: "MARK_SAVED" });
     }, []),
   };
@@ -271,6 +269,5 @@ export function useSessionState() {
   return {
     state,
     actions,
-    dirtyRef,
   };
 }

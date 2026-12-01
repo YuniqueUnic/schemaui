@@ -12,7 +12,9 @@
 
 use std::{
     fs,
+    io::{self, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use anyhow::{Context, Result};
@@ -74,7 +76,8 @@ impl DraftStore {
     ///
     /// Written to a sibling temporary file and renamed into place, because the
     /// crash this feature exists for can just as easily land in the middle of
-    /// the write — and a half-written draft would be worse than none.
+    /// the write — and a half-written draft would be worse than none. A crash
+    /// before the rename can leave the writer's `*.part` file behind.
     pub fn save(&self, value: &Value) -> Result<()> {
         let parent = self
             .path
@@ -83,14 +86,43 @@ impl DraftStore {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create draft directory {}", parent.display()))?;
 
-        let staging = self.path.with_extension("json.part");
+        static NEXT_WRITE: AtomicUsize = AtomicUsize::new(0);
+
         let serialized = serde_json::to_vec_pretty(value)?;
-        fs::write(&staging, serialized)
-            .with_context(|| format!("failed to write draft {}", staging.display()))?;
-        restrict_to_owner(&staging)?;
-        fs::rename(&staging, &self.path)
-            .with_context(|| format!("failed to store draft {}", self.path.display()))?;
-        Ok(())
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        // Drafts may contain passwords. The default Windows path inherits LOCALAPPDATA's owner-only ACL.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let (staging, mut file) = loop {
+            let id = NEXT_WRITE.fetch_add(1, Ordering::Relaxed);
+            let staging = self
+                .path
+                .with_extension(format!("{}.{id}.part", std::process::id()));
+            match options.open(&staging) {
+                Ok(file) => break (staging, file),
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) => {
+                    return Err(err)
+                        .with_context(|| format!("failed to create draft {}", staging.display()));
+                }
+            }
+        };
+        let write = file
+            .write_all(&serialized)
+            .with_context(|| format!("failed to write draft {}", staging.display()));
+        drop(file);
+        let stored = write.and_then(|()| {
+            fs::rename(&staging, &self.path)
+                .with_context(|| format!("failed to store draft {}", self.path.display()))
+        });
+        if stored.is_err() {
+            let _ = fs::remove_file(staging);
+        }
+        stored
     }
 
     /// Remove the draft. Best effort: there is nothing useful to do about a
@@ -98,22 +130,6 @@ impl DraftStore {
     pub fn discard(&self) {
         let _ = fs::remove_file(&self.path);
     }
-}
-
-/// Drafts hold whatever the user typed, including password-shaped fields, so
-/// they are readable by their owner and nobody else.
-#[cfg(unix)]
-fn restrict_to_owner(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-        .with_context(|| format!("failed to restrict draft permissions on {}", path.display()))
-}
-
-#[cfg(not(unix))]
-fn restrict_to_owner(_path: &Path) -> Result<()> {
-    // Windows inherits the ACL of the per-user LOCALAPPDATA directory, which
-    // is already owner-only.
-    Ok(())
 }
 
 /// A draft attached to a running session, and whether it supplied the data the

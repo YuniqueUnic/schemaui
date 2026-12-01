@@ -122,7 +122,7 @@ describe("useSessionActions", () => {
     });
 
     await act(async () => {
-      await result.current.handleSave();
+      result.current.actions.requestAction("saving");
     });
 
     expect(apiMocks.validateData).toHaveBeenCalledTimes(1);
@@ -130,6 +130,31 @@ describe("useSessionActions", () => {
     expect(result.current.state.errors.get("/field")).toBe("must match schema");
     expect(result.current.state.showErrorsDialog).toBe(true);
     expect(toast.error).toHaveBeenCalledOnce();
+  });
+
+  it("accepts one submit while validation is pending, including clicks in the same render", async () => {
+    apiMocks.exitSession.mockResolvedValue({ status: "closing", outcome: "completed" });
+    let valid!: (result: { errors: [] }) => void;
+    apiMocks.validateData.mockImplementationOnce(() => new Promise((resolve) => { valid = resolve; }));
+    const { result } = renderHook(() => useHarness());
+    const data = { field: "current edit" };
+    act(() => {
+      result.current.actions.initSession(session, data, ["json"], "/field");
+      result.current.actions.requestAction("submitting");
+      result.current.actions.requestAction("leaving");
+    });
+    expect(result.current.state.phase.kind).toBe("submitting");
+    act(() => {
+      result.current.actions.requestAction("saving");
+      result.current.actions.requestAction("submitting");
+    });
+    expect(apiMocks.exitSession).not.toHaveBeenCalled();
+    await act(async () => { valid({ errors: [] }); });
+    expect(apiMocks.validateData).toHaveBeenCalledTimes(1);
+    expect(apiMocks.exitSession).toHaveBeenCalledExactlyOnceWith(data, true);
+    expect(apiMocks.persistData).not.toHaveBeenCalled();
+    expect(result.current.state.phase).toEqual({ kind: "ended", outcome: "completed" });
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("shows a preview error instead of keeping the previous payload", async () => {
@@ -220,13 +245,13 @@ describe("useSessionActions", () => {
       const { result } = await openSession();
 
       await act(async () => {
-        await result.current.handleSave();
+        result.current.actions.requestAction("saving");
       });
 
       expect(apiMocks.persistData).toHaveBeenCalledWith({ field: "" });
       expect(toast.success).toHaveBeenCalledWith("Draft saved");
       expect(toast.error).not.toHaveBeenCalled();
-      expect(result.current.state.saving).toBe(false);
+      expect(result.current.state.phase.kind).toBe("open");
       expect(result.current.state.dirty).toBe(false);
     });
 
@@ -237,13 +262,13 @@ describe("useSessionActions", () => {
       const { result } = await openSession();
 
       await act(async () => {
-        await result.current.handleSave();
+        result.current.actions.requestAction("saving");
       });
 
       expect(toast.error).toHaveBeenCalledWith(
         "Failed to save draft: failed to write draft: disk full",
       );
-      expect(result.current.state.saving).toBe(false);
+      expect(result.current.state.phase.kind).toBe("open");
     });
 
     it("says the server is gone, not just that saving failed", async () => {
@@ -251,12 +276,12 @@ describe("useSessionActions", () => {
       const { result } = await openSession();
 
       await act(async () => {
-        await result.current.handleSave();
+        result.current.actions.requestAction("saving");
       });
 
       const [message] = toast.error.mock.calls[0] as [string];
       expect(message).toMatch(/lost connection/i);
-      expect(result.current.state.saving).toBe(false);
+      expect(result.current.state.phase.kind).toBe("open");
     });
 
     it("keeps unsaved changes marked dirty after a failed save", async () => {
@@ -267,7 +292,7 @@ describe("useSessionActions", () => {
       });
 
       await act(async () => {
-        await result.current.handleSave();
+        result.current.actions.requestAction("saving");
       });
 
       expect(result.current.state.dirty).toBe(true);
@@ -280,10 +305,10 @@ describe("useSessionActions", () => {
       const { result } = await openSession();
 
       await act(async () => {
-        await result.current.handleSave();
+        result.current.actions.requestAction("saving");
       });
       await act(async () => {
-        await result.current.handleSave();
+        result.current.actions.requestAction("saving");
       });
 
       expect(toast.error).toHaveBeenCalledTimes(1);

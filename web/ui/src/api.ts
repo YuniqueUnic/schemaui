@@ -1,4 +1,5 @@
 import type {
+  ExitResponse,
   JsonValue,
   PreviewResponse,
   SessionResponse,
@@ -65,7 +66,7 @@ export function persistData(data: JsonValue) {
 }
 
 export function exitSession(data: JsonValue, commit: boolean) {
-  return request("/api/v1/exit", {
+  return request<ExitResponse>("/api/v1/exit", {
     method: "POST",
     json: { data, commit },
   });

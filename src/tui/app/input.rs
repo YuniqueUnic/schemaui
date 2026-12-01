@@ -11,6 +11,7 @@ use super::keymap::KeymapStore;
 pub enum KeyAction {
     Save,
     Quit,
+    Leave,
     ResetStatus,
     TogglePopup,
     EditComposite,
@@ -251,7 +252,9 @@ impl KeyBindingMap {
                     .cloned()
                     .unwrap_or(CommandDispatch::App(AppCommand::ListSelect(delta)))
             }
-            KeyAction::HelpClose
+            // Global leave and modal shortcuts are handled before form commands.
+            KeyAction::Leave
+            | KeyAction::HelpClose
             | KeyAction::HelpPageStep(_)
             | KeyAction::HelpShortcutScroll(_)
             | KeyAction::HelpShortcutPage(_)

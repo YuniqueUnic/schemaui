@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ArrowLeft, ExternalLink, Moon, Power, Save, Sun } from "lucide-react";
+import { ArrowLeft, ExternalLink, LogOut, Moon, Power, Save, Sun } from "lucide-react";
 import { useTheme } from "../theme";
 import { useI18n, type Locale } from "../i18n";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ interface AppHeaderProps {
   secondsLeft?: number | null;
   onSave(): void;
   onExit(): void;
+  onLeave(): void;
   /** "Exit" for a server session; "Export" when exiting downloads a file
    * instead (the Playground, which has no server to hand the document to).
    * Both arrive already translated. */
@@ -49,6 +50,7 @@ export const AppHeader = memo(function AppHeader({
   secondsLeft = null,
   onSave,
   onExit,
+  onLeave,
   exitLabel,
   exitingLabel,
   onBack,
@@ -109,7 +111,7 @@ export const AppHeader = memo(function AppHeader({
             variant="ghost"
             size="sm"
             onClick={onSave}
-            disabled={saving}
+            disabled={saving || exiting}
             title={t("Save (Ctrl+S)")}
           >
             <Save className="h-4 w-4" />
@@ -161,12 +163,25 @@ export const AppHeader = memo(function AppHeader({
             onClick={onExit}
             disabled={saving || exiting}
             className="text-destructive hover:text-destructive hover:bg-destructive/10"
+            aria-label={exitText}
             title={exitText}
           >
             <Power className="h-4 w-4" />
             <span className="hidden md:inline ml-1">
               {exiting ? exitingText : exitText}
             </span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={onLeave}
+            disabled={saving || exiting}
+            aria-label={t("Exit without saving")}
+            title={t("Exit without saving")}
+          >
+            <LogOut className="h-4 w-4" />
+            <span className="hidden md:inline ml-1">{t("Exit without saving")}</span>
           </Button>
         </div>
       </div>

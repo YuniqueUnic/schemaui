@@ -62,6 +62,7 @@ impl UiOptions {
         self
     }
 
+    /// Ask before leaving unsaved edits. A failed submit always asks before leaving.
     pub fn with_confirm_exit(mut self, confirm: bool) -> Self {
         self.confirm_exit = confirm;
         self

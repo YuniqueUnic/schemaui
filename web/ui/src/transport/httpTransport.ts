@@ -19,6 +19,6 @@ export const httpTransport: SchemaUiTransport = {
     await persistData(data);
   },
   async exit(data, commit) {
-    await exitSession(data, commit);
+    return (await exitSession(data, commit)).outcome;
   },
 };

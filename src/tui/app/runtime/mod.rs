@@ -1,13 +1,13 @@
 use crate::core::frontend::SessionOutcome;
 use crate::draft::SessionDraft;
 use crate::tui::model::FieldKind;
-use crate::tui::state::{FormCommand, FormEngine, FormState};
+use crate::tui::state::FormState;
 use crate::tui::view::{
     self, CompositeOverlay, HelpErrorRender, HelpOverlayPage, HelpOverlayRender,
     HelpShortcutRender, UiContext,
 };
-use anyhow::{Result, anyhow};
-use crossterm::event::{self, Event, KeyEvent, KeyEventKind};
+use anyhow::Result;
+use crossterm::event::{self, Event, KeyEvent};
 use jsonschema::Validator;
 use ratatui::layout::Rect;
 use serde_json::Value;
@@ -19,15 +19,15 @@ use std::{
 
 use super::{
     deadline,
-    input::{AppCommand, CommandDispatch, InputRouter},
+    input::InputRouter,
     keymap::{KeymapContext, KeymapStore},
     options::UiOptions,
     popup::PopupState,
     status::StatusLine,
     terminal::TerminalGuard,
-    validation::{ValidationOutcome, validate_form},
 };
 
+mod commands;
 mod list_ops;
 mod overlay;
 
@@ -208,71 +208,6 @@ impl App {
             return Ok(true);
         }
         Ok(false)
-    }
-
-    fn dispatch_form_command(&mut self, command: FormCommand) {
-        let mut engine = FormEngine::new(&mut self.form_state, &self.validator);
-        if let Err(message) = engine.dispatch(command) {
-            self.status.set_raw(&message);
-        }
-        self.validation_errors = self.form_state.error_count();
-    }
-
-    fn handle_app_command(&mut self, command: AppCommand) -> bool {
-        match command {
-            AppCommand::Save => {
-                self.exit_armed = false;
-                if self.overlay_depth() > 0 {
-                    let _ = self.save_active_overlay();
-                } else {
-                    self.on_save();
-                }
-            }
-            AppCommand::Quit => {
-                if self.overlay_depth() > 0 {
-                    self.request_overlay_exit();
-                    return true;
-                }
-                self.on_exit();
-            }
-            AppCommand::ResetStatus => {
-                self.exit_armed = false;
-                self.status.ready();
-            }
-            AppCommand::ShowHelp => {
-                self.toggle_help_overlay();
-                return true;
-            }
-            AppCommand::TogglePopup => {
-                if self.try_open_popup(PopupOwner::Root) {
-                    return true;
-                }
-            }
-            AppCommand::EditComposite => {
-                self.try_open_composite_editor();
-            }
-            AppCommand::ListAddEntry => {
-                if self.handle_list_add_entry() {
-                    return true;
-                }
-            }
-            AppCommand::ListRemoveEntry => {
-                if self.handle_list_remove_entry() {
-                    return true;
-                }
-            }
-            AppCommand::ListMove(delta) => {
-                if self.handle_list_move_entry(delta) {
-                    return true;
-                }
-            }
-            AppCommand::ListSelect(delta) => {
-                if self.handle_list_select_entry(delta) {
-                    return true;
-                }
-            }
-        }
-        false
     }
 
     fn toggle_help_overlay(&mut self) {
@@ -496,19 +431,6 @@ impl App {
         }
     }
 
-    fn handle_field_input(&mut self, event: &KeyEvent) {
-        if let Some(field) = self.form_state.focused_field_mut()
-            && field.handle_key(event)
-        {
-            let pointer = field.schema.pointer.clone();
-            self.exit_armed = false;
-            self.status.editing(&field.schema.display_label());
-            if self.options.auto_validate {
-                self.dispatch_form_command(FormCommand::FieldEdited { pointer });
-            }
-        }
-    }
-
     pub fn new(form_state: FormState, validator: Validator, options: UiOptions) -> Self {
         let keymap_store = options.keymap_store.clone();
         Self {
@@ -594,7 +516,7 @@ impl App {
         if let Some(value) = self.result.take() {
             Ok(SessionOutcome::Completed(value))
         } else {
-            Err(anyhow!("user exited without saving"))
+            Ok(SessionOutcome::Cancelled)
         }
     }
 
@@ -683,47 +605,6 @@ impl App {
         );
     }
 
-    fn handle_key(&mut self, key: KeyEvent) -> Result<()> {
-        if key.kind != KeyEventKind::Press {
-            return Ok(());
-        }
-
-        if self.handle_help_overlay_key(&key) {
-            return Ok(());
-        }
-
-        if self.handle_popup_key(key)? {
-            return Ok(());
-        }
-
-        if self.overlay_depth() > 0 {
-            self.handle_composite_editor_key(key)?;
-            return Ok(());
-        }
-
-        let dispatch = self
-            .options
-            .keymap
-            .resolve(self.input_router.classify(&key));
-        match dispatch {
-            CommandDispatch::Form(command) => {
-                self.dispatch_form_command(command);
-                self.exit_armed = false;
-            }
-            CommandDispatch::App(command) => {
-                if self.handle_app_command(command) {
-                    return Ok(());
-                }
-            }
-            CommandDispatch::Input(event) => {
-                self.handle_field_input(&event);
-            }
-            CommandDispatch::None => {}
-        }
-
-        Ok(())
-    }
-
     fn try_open_popup(&mut self, owner: PopupOwner) -> bool {
         if self.popup.is_some() {
             return true;
@@ -773,90 +654,6 @@ impl App {
             return true;
         }
         false
-    }
-
-    /// Save: hold the validated value, and put a copy somewhere that outlives
-    /// this process. A save the user is told succeeded, but which a crash
-    /// erases, is worse than no save at all.
-    fn on_save(&mut self) {
-        if let Some(value) = self.run_validation(true) {
-            match self.draft.as_ref().map(|draft| draft.store.save(&value)) {
-                Some(Err(err)) => self
-                    .status
-                    .set_raw(format!("Saved in memory; draft not written: {err:#}")),
-                _ => self
-                    .status
-                    .set_raw("Configuration saved. Press Ctrl+Q to exit."),
-            }
-            self.result = Some(value);
-            self.form_state.mark_clean();
-            self.exit_armed = false;
-        }
-    }
-
-    fn on_exit(&mut self) {
-        // First attempt: validate the full form. If it passes, treat Ctrl+Q
-        // as a final save-and-exit, even if the user never pressed Ctrl+S.
-        if !self.exit_armed {
-            if let Some(value) = self.run_validation(true) {
-                self.result = Some(value);
-                self.form_state.mark_clean();
-                self.should_quit = true;
-                self.exit_armed = false;
-                return;
-            }
-
-            // Validation failed. When confirm_exit is enabled, require a
-            // second Ctrl+Q to force exit without saving the current
-            // (invalid) state. The last successfully validated result, if
-            // any, is preserved.
-            if self.options.confirm_exit {
-                self.exit_armed = true;
-                self.status.pending_exit();
-                return;
-            }
-
-            // confirm_exit disabled: exit immediately without updating
-            // result; callers will see "user exited without saving" unless a
-            // previous successful save populated result.
-            self.should_quit = true;
-            return;
-        }
-
-        // Second Ctrl+Q after a failed validation: force exit without
-        // changing result. This mirrors the behavior of quitting without a
-        // successful save.
-        self.should_quit = true;
-    }
-
-    fn run_validation(&mut self, announce: bool) -> Option<Value> {
-        match validate_form(&mut self.form_state, &self.validator) {
-            ValidationOutcome::Valid(value) => {
-                self.global_errors.clear();
-                self.validation_errors = 0;
-                if announce {
-                    self.status.validation_passed();
-                }
-                Some(value)
-            }
-            ValidationOutcome::Invalid {
-                issues,
-                global_errors,
-            } => {
-                self.global_errors = global_errors;
-                self.validation_errors = issues;
-                if announce {
-                    self.status.issues_remaining(issues);
-                }
-                None
-            }
-            ValidationOutcome::BuildError { message } => {
-                self.global_errors = vec![message.clone()];
-                self.validation_errors = 1;
-                self.status.set_raw(message);
-                None
-            }
-        }
     }
 }
 
@@ -935,58 +732,4 @@ fn help_page_error_max_offset(page: &HelpOverlayPage, message_width: usize) -> u
         .map(|entry| entry.message.chars().count().saturating_sub(message_width))
         .max()
         .unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        tui::{app::options::UiOptions, model::form_schema_from_ui_ast},
-        ui_ast::build_ui_ast,
-    };
-    use jsonschema::validator_for;
-    use serde_json::json;
-
-    fn app_with_single_field() -> App {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "name": {"type": "string"}
-            }
-        });
-        let ast = build_ui_ast(&schema).expect("ui ast");
-        let form_schema = form_schema_from_ui_ast(&ast);
-        let form_state = FormState::from_schema(&form_schema);
-        let validator = validator_for(&schema).expect("validator");
-        App::new(form_state, validator, UiOptions::default())
-    }
-
-    #[test]
-    fn exit_after_save_keeps_last_saved_result() {
-        let mut app = app_with_single_field();
-        app.on_save();
-        assert!(app.result.is_some(), "save should populate result");
-        assert_eq!(
-            app.status.message(),
-            "Configuration saved. Press Ctrl+Q to exit."
-        );
-        assert!(
-            !app.form_state.is_dirty(),
-            "successful save should clear dirty flags"
-        );
-        assert!(!app.exit_armed, "save should reset exit confirmation");
-        app.on_exit();
-        assert!(app.result.is_some(), "exiting should keep last saved value");
-        assert!(app.should_quit, "exit flag should be set");
-    }
-
-    #[test]
-    fn exit_without_explicit_save_validates_and_sets_result() {
-        let mut app = app_with_single_field();
-        app.on_exit();
-        assert!(
-            app.result.is_some(),
-            "Ctrl+Q should validate and produce a result for a valid form"
-        );
-    }
 }

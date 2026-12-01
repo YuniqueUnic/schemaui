@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use ureq::Agent;
 
-use super::harness::{reserve_port, test_http_agent, wait_until_ready};
+use super::harness::{post_json, reserve_port, test_http_agent, wait_until_ready};
 use crate::web::session::ServeOptions;
 use crate::{FrontendOptions, SchemaUI, SessionOutcome};
 
@@ -18,47 +18,101 @@ use crate::{FrontendOptions, SchemaUI, SessionOutcome};
 /// and a hung `join` would hang the whole test binary instead of failing.
 const SESSION_WATCHDOG: Duration = Duration::from_secs(10);
 
-#[test]
-fn web_frontend_exit_does_not_panic_when_runtime_is_dropped() {
-    let port = reserve_port();
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let base_url = format!("http://{addr}");
-    let expected = json!({ "name": "alice" });
-    let schema = json!({
-        "type": "object",
-        "properties": {
-            "name": { "type": "string" }
-        }
-    });
+#[tokio::test(flavor = "multi_thread")]
+async fn web_session_reports_one_outcome_and_preserves_unsubmitted_drafts() {
+    use crate::draft::{DraftStore, SessionDraft};
+    use crate::web::session::{WebSessionBuilder, session_router};
 
-    let handle = thread::spawn(move || {
-        SchemaUI::from_schema(schema).run(FrontendOptions::Web(ServeOptions::new(
-            IpAddr::from([127, 0, 0, 1]),
-            port,
-        )))
-    });
-
-    let agent = test_http_agent();
-    wait_until_ready(&agent, &base_url);
-
-    let response = agent
-        .post(format!("{base_url}/api/v1/exit"))
-        .content_type("application/json")
-        .send(
-            serde_json::to_string(&json!({
-                "data": expected.clone(),
-                "commit": true
+    let original = br#"{ "name": "restored" }"#;
+    let restored: Value = serde_json::from_slice(original).unwrap();
+    let submitted = json!({ "name": "submitted" });
+    let saved = json!({ "name": "saved" });
+    for (case, exit, checkpoint, expected) in [
+        (
+            "submit current",
+            Some((true, "completed")),
+            false,
+            SessionOutcome::Completed(submitted.clone()),
+        ),
+        (
+            "leave after saving",
+            Some((false, "completed")),
+            true,
+            SessionOutcome::Completed(saved.clone()),
+        ),
+        (
+            "leave a restored draft",
+            Some((false, "cancelled")),
+            false,
+            SessionOutcome::Cancelled,
+        ),
+        ("deadline", None, false, SessionOutcome::TimedOut),
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "schemaui-web-exit-{}-{}.json",
+            std::process::id(),
+            addr.port()
+        ));
+        std::fs::write(&path, original).unwrap();
+        let config = WebSessionBuilder::new(simple_schema())
+            .with_initial_data(restored.clone())
+            .with_draft(Some(SessionDraft {
+                store: DraftStore::at(&path),
+                restored: true,
             }))
-            .expect("serialize exit payload"),
-        )
-        .expect("post exit request");
-    assert_eq!(response.status().as_u16(), 200);
+            .with_deadline(exit.is_none().then(Instant::now))
+            .build()
+            .unwrap();
 
-    let result = handle
-        .join()
-        .expect("web frontend thread should not panic")
-        .expect("web frontend should return the committed payload");
-    assert_eq!(result, SessionOutcome::Completed(expected));
+        // Keep the HTTP listener mounted after the outcome so a second request
+        // can reach the closed session and verify its 410 response.
+        let (router, handles) = session_router(config).unwrap();
+        let server = tokio::spawn(axum::serve(listener, router).into_future());
+        let (outcome, _shutdown) = handles.into_parts();
+        let agent = test_http_agent();
+        let post = |endpoint: &str, body: Value| {
+            tokio::task::block_in_place(|| {
+                post_json(
+                    &agent,
+                    &format!("http://{addr}/api/v1/{endpoint}"),
+                    &body.to_string(),
+                )
+            })
+        };
+        if checkpoint {
+            assert_eq!(post("save", json!({"data": saved})).0, 200, "{case}");
+        }
+        if let Some((commit, response_outcome)) = exit {
+            assert_eq!(
+                post("exit", json!({"data": submitted, "commit": commit})),
+                (200, json!({"status":"closing", "outcome":response_outcome})),
+                "{case}"
+            );
+        }
+        let actual = tokio::time::timeout(SESSION_WATCHDOG, outcome)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(actual, expected, "{case}");
+        assert_eq!(
+            post("exit", json!({"data": submitted, "commit": true})).0,
+            410,
+            "{case}"
+        );
+        if expected.value().is_some() {
+            assert_eq!(
+                std::fs::read(&path).unwrap_err().kind(),
+                std::io::ErrorKind::NotFound,
+                "{case}"
+            );
+        } else {
+            assert_eq!(std::fs::read(&path).unwrap(), original, "{case}");
+            std::fs::remove_file(path).unwrap();
+        }
+        server.abort();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

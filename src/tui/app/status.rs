@@ -43,7 +43,7 @@ impl StatusLine {
     }
 
     pub fn pending_exit(&mut self) {
-        self.message = "Unsaved changes. Press Ctrl+Q again to quit without saving.".to_string();
+        self.message = "Exit without saving? Press Ctrl+C to confirm.".to_string();
     }
 
     pub fn message(&self) -> &str {

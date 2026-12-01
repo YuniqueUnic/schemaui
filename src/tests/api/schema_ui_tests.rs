@@ -30,6 +30,7 @@ impl Frontend for CaptureFrontend {
 fn completed(outcome: SessionOutcome) -> Value {
     match outcome {
         SessionOutcome::Completed(value) => value,
+        SessionOutcome::Cancelled => panic!("capture frontend never cancels"),
         SessionOutcome::TimedOut => panic!("capture frontend never times out"),
     }
 }
@@ -185,13 +186,18 @@ fn nullable_scalar_schema_marks_field_nullable_and_preserves_null_default() {
 }
 
 #[test]
-fn session_outcome_separates_a_saved_answer_from_a_timeout() {
+fn only_a_completed_session_has_an_answer() {
     let value = json!({ "host": "127.0.0.1" });
     let completed = SessionOutcome::Completed(value.clone());
 
     assert_eq!(completed.value(), Some(&value));
     assert!(!completed.is_timed_out());
     assert_eq!(completed.into_value(), Some(value));
+
+    let cancelled = SessionOutcome::Cancelled;
+    assert_eq!(cancelled.value(), None);
+    assert!(!cancelled.is_timed_out());
+    assert_eq!(cancelled.into_value(), None);
 
     let timed_out = SessionOutcome::TimedOut;
 

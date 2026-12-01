@@ -56,6 +56,9 @@ fn main() -> anyhow::Result<()> {
             let json = serde_json::to_string_pretty(&value)?;
             println!("{}", json);
         }
+        schemaui::SessionOutcome::Cancelled => {
+            eprintln!("demo: session cancelled");
+        }
         schemaui::SessionOutcome::TimedOut => {
             eprintln!("demo: session timed out");
         }

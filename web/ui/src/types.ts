@@ -1,4 +1,6 @@
 import type { Capability as ServerCapability } from "@schemaui/types/Capability";
+export type { ExitOutcome } from "@schemaui/types/ExitOutcome";
+export type { ExitResponse } from "@schemaui/types/ExitResponse";
 import type { FieldError as ServerFieldError } from "@schemaui/types/FieldError";
 import type { PreviewRequest as ServerPreviewRequest } from "@schemaui/types/PreviewRequest";
 import type { PreviewResponse as ServerPreviewResponse } from "@schemaui/types/PreviewResponse";

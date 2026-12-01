@@ -62,7 +62,6 @@ impl App {
         let status_message = selection_label
             .map(|label| format!("Added entry {label}"))
             .unwrap_or_else(|| "Added entry".to_string());
-        self.exit_armed = false;
         self.status.value_updated();
         if self.options.auto_validate {
             self.run_validation(false);
@@ -145,7 +144,6 @@ impl App {
         let status_message = removed
             .map(|label| format!("Removed entry • now at {label}"))
             .unwrap_or_else(|| "List is now empty".to_string());
-        self.exit_armed = false;
         self.status.value_updated();
         if self.options.auto_validate {
             self.run_validation(false);
@@ -193,7 +191,6 @@ impl App {
                 return false;
             }
         };
-        self.exit_armed = false;
         self.status.value_updated();
         if let Some(label) = moved_label {
             self.status.set_raw(format!("Moved entry to {}", label));
@@ -240,7 +237,6 @@ impl App {
         } else {
             "Selected entry".to_string()
         };
-        self.exit_armed = false;
         self.status.value_updated();
 
         if targeted_overlay {
@@ -301,7 +297,6 @@ impl App {
         let status_message = selection_label
             .map(|label| format!("Added entry {label}"))
             .unwrap_or_else(|| "Added entry".to_string());
-        self.exit_armed = false;
         self.status.value_updated();
         if self.options.auto_validate {
             self.run_validation(false);

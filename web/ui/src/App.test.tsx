@@ -444,7 +444,7 @@ describe("App web interactions", () => {
     apiMocks.validateData.mockResolvedValue({ errors: [] });
     apiMocks.renderPreview.mockResolvedValue({ payload: "{}" });
     apiMocks.persistData.mockResolvedValue({});
-    apiMocks.exitSession.mockResolvedValue({});
+    apiMocks.exitSession.mockResolvedValue({ status: "closing", outcome: "completed" });
   });
 
   it("keeps composite radio selection aligned with rendered content after switching variants", async () => {
