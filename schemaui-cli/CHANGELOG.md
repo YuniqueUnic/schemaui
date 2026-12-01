@@ -9,6 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [0.10.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-cli-v0.9.4...schemaui-cli-v0.10.0) - 2026-12-01
+
+
+
+
+### Features
+
+- **cli:** keep per-workspace records with the record: endpoint([#222](https://github.com/YuniqueUnic/schemaui/pull/222), @YuniqueUnic)
+
+- let a session end without an answer([#222](https://github.com/YuniqueUnic/schemaui/pull/222), @YuniqueUnic)
+
+
+
+
+### Bug Fixes
+
+- **io:** say where a document failed to parse([#223](https://github.com/YuniqueUnic/schemaui/pull/223), @YuniqueUnic)
+
+- **yaml:** read and write YAML with serde-saphyr([#223](https://github.com/YuniqueUnic/schemaui/pull/223), @YuniqueUnic)
+
+- **io:** stop adding a blank line to YAML and TOML outputs([#223](https://github.com/YuniqueUnic/schemaui/pull/223), @YuniqueUnic)
+
+
+
+
+
+
+
+
+
+
+### Build and CI
+
+- submit validated WinGet manifests for CLI releases ([#217](https://github.com/YuniqueUnic/schemaui/pull/217))([#217](https://github.com/YuniqueUnic/schemaui/pull/217), @YuniqueUnic)
+
+
+
+
+### Contributors
+
+- @YuniqueUnic
+
+
+
+
 ## [0.9.4](https://github.com/YuniqueUnic/schemaui/compare/schemaui-cli-v0.9.3...schemaui-cli-v0.9.4) - 2026-10-19
 
 

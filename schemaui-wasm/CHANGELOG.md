@@ -9,6 +9,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [0.3.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-wasm-v0.2.0...schemaui-wasm-v0.3.0) - 2026-12-01
+
+### Breaking Changes
+
+- Every fallible export returns `Result<JsValue, JsError>` and throws an `Error` whose message is the full cause; JS callers that expected a thrown string read `err.message`([#223](https://github.com/YuniqueUnic/schemaui/pull/223), @YuniqueUnic)
+
+
+
+
+
+
+### Bug Fixes
+
+- **io:** say where a document failed to parse([#223](https://github.com/YuniqueUnic/schemaui/pull/223), @YuniqueUnic)
+
+
+
+
+
+
+
+
+
+
+
+
+### Other
+
+- **deps:** refresh dependencies and move CI to Node 26([#223](https://github.com/YuniqueUnic/schemaui/pull/223), @YuniqueUnic)
+
+
+### Contributors
+
+- @YuniqueUnic
+
+
+
+
 ## [0.2.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-wasm-v0.1.0...schemaui-wasm-v0.2.0) - 2026-09-24
 
 
