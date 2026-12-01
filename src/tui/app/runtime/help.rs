@@ -103,11 +103,13 @@ impl App {
     }
 
     pub(super) fn handle_help_overlay_key(&mut self, key: &KeyEvent) {
-        let action = self
+        let Some(action) = self
             .keymap_store
             .command(key, &[KeymapContext::Help])
             .cloned()
-            .unwrap_or(crate::tui::app::commands::Command::None);
+        else {
+            return;
+        };
         if matches!(action, crate::tui::app::commands::Command::HelpClose) {
             self.modal.close();
             return;

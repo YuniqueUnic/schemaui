@@ -6,12 +6,14 @@ impl App {
             return;
         };
         let popup = &mut app_popup.state;
-        match self
+        let Some(command) = self
             .keymap_store
             .command(&key, &[KeymapContext::Popup])
             .cloned()
-            .unwrap_or(crate::tui::app::commands::Command::None)
-        {
+        else {
+            return;
+        };
+        match command {
             crate::tui::app::commands::Command::ShowHelp => self.toggle_help_overlay(),
             crate::tui::app::commands::Command::ViewContent => self.open_content_viewer(),
             crate::tui::app::commands::Command::PopupClose => {

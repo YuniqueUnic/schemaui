@@ -11,20 +11,8 @@ impl FieldState {
         keymap::field_contexts(self.component.kind(), &self.schema)
     }
 
-    pub fn captures_key(&self, key: &KeyEvent) -> bool {
-        matches!(
-            keymap::default_store().field_edit(key, &self.key_contexts()),
-            Some(
-                FieldCommand::Newline
-                    | FieldCommand::LineUp
-                    | FieldCommand::LineDown
-                    | FieldCommand::LowerEndpoint
-                    | FieldCommand::UpperEndpoint
-            )
-        )
-    }
-
-    /// Apply a physical key using the shipped bindings when editing a field on its own.
+    /// Apply the default bindings to a standalone field.
+    #[deprecated(note = "Use the editor session to apply contextual key bindings.")]
     pub fn handle_key(&mut self, key: &KeyEvent) -> bool {
         keymap::default_store()
             .field_edit(key, &self.key_contexts())

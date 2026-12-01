@@ -166,7 +166,9 @@ impl UiOptions {
     }
 
     /// Register a synchronous command for the focused field, e.g. `host:toggleArchived`.
-    /// Keymaps may be supplied before or after registration.
+    /// Keymaps may be supplied before or after registration. A focused field with an incomplete
+    /// value must be fixed before its handler runs. Unwinding handler panics become status messages.
+    /// A replacement must be a valid field value; the handler cannot remove a property.
     pub fn with_host_command(
         mut self,
         name: impl Into<String>,

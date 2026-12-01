@@ -1,3 +1,6 @@
+//! Deprecated adapters for code that used the original two-step input interface.
+#![allow(deprecated)]
+
 use std::sync::Arc;
 
 use crossterm::event::KeyEvent;
@@ -7,6 +10,7 @@ use crate::tui::state::FormCommand;
 use super::keymap::KeymapStore;
 
 #[derive(Debug, Clone, Copy)]
+#[deprecated(note = "Configure bindings with UiOptions::with_keymap_json.")]
 pub enum KeyAction {
     Save,
     Quit,
@@ -15,16 +19,6 @@ pub enum KeyAction {
     TogglePopup,
     EditComposite,
     ShowHelp,
-    ViewContent,
-    ContentClose,
-    ContentToggleSource,
-    ContentStep(i32),
-    ContentScroll(i32, i32),
-    ContentPage(i32),
-    ContentZoom(i32),
-    ContentFit,
-    ContentHome,
-    ContentEnd,
     HelpClose,
     HelpPageStep(i32),
     HelpShortcutScroll(i32),
@@ -48,6 +42,7 @@ pub enum KeyAction {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[deprecated(note = "The editor dispatches commands directly from its keymap.")]
 pub enum AppCommand {
     Save,
     Quit,
@@ -55,7 +50,6 @@ pub enum AppCommand {
     TogglePopup,
     EditComposite,
     ShowHelp,
-    ViewContent,
     ListAddEntry,
     ListRemoveEntry,
     ListMove(i32),
@@ -63,6 +57,7 @@ pub enum AppCommand {
 }
 
 #[derive(Debug, Clone)]
+#[deprecated(note = "The editor dispatches commands directly from its keymap.")]
 pub enum CommandDispatch {
     Form(FormCommand),
     App(AppCommand),
@@ -84,6 +79,7 @@ impl KeyBindingMap {
         }
     }
 
+    #[deprecated(note = "The editor dispatches commands directly from its keymap.")]
     pub fn resolve(&self, action: KeyAction) -> CommandDispatch {
         use KeyAction::*;
         match action {
@@ -109,7 +105,6 @@ impl KeyBindingMap {
             TogglePopup => CommandDispatch::App(AppCommand::TogglePopup),
             EditComposite => CommandDispatch::App(AppCommand::EditComposite),
             ShowHelp => CommandDispatch::App(AppCommand::ShowHelp),
-            ViewContent => CommandDispatch::App(AppCommand::ViewContent),
             ListAddEntry => CommandDispatch::App(AppCommand::ListAddEntry),
             ListRemoveEntry => CommandDispatch::App(AppCommand::ListRemoveEntry),
             ListSelect(delta) => {
@@ -129,22 +124,52 @@ impl Default for KeyBindingMap {
     }
 }
 
+#[deprecated(note = "Configure bindings with UiOptions::with_keymap_json.")]
 pub struct InputRouter {
     store: Arc<KeymapStore>,
 }
 
 impl InputRouter {
-    pub(crate) fn new(store: Arc<KeymapStore>) -> Self {
-        Self { store }
-    }
-
     pub fn classify(&self, key: &KeyEvent) -> KeyAction {
-        self.store.classify(key).unwrap_or(KeyAction::Input(*key))
+        use super::keymap::KeymapContext::{Collection, Default, Overlay};
+        self.store
+            .command(key, &[Default, Collection, Overlay])
+            .map(KeyAction::from)
+            .unwrap_or(KeyAction::Input(*key))
     }
 }
 
-impl Default for InputRouter {
-    fn default() -> Self {
-        Self::new(super::keymap::default_store())
+// Only the released adapter projects semantic commands into the old vocabulary.
+impl From<&super::commands::Command> for KeyAction {
+    fn from(command: &super::commands::Command) -> Self {
+        use super::commands::Command as C;
+        match command {
+            C::Save => Self::Save,
+            C::Quit => Self::Quit,
+            C::Leave => Self::Leave,
+            C::ResetStatus => Self::ResetStatus,
+            C::TogglePopup => Self::TogglePopup,
+            C::EditComposite => Self::EditComposite,
+            C::ShowHelp => Self::ShowHelp,
+            C::HelpClose => Self::HelpClose,
+            C::HelpShortcutHome => Self::HelpShortcutHome,
+            C::HelpShortcutEnd => Self::HelpShortcutEnd,
+            C::PopupClose => Self::PopupClose,
+            C::PopupToggle => Self::PopupToggle,
+            C::PopupApply => Self::PopupApply,
+            C::ListAddEntry => Self::ListAddEntry,
+            C::ListRemoveEntry => Self::ListRemoveEntry,
+            C::HelpPageStep { delta } => Self::HelpPageStep(*delta),
+            C::HelpShortcutScroll { delta } => Self::HelpShortcutScroll(*delta),
+            C::HelpShortcutPage { delta } => Self::HelpShortcutPage(*delta),
+            C::HelpErrorScroll { delta } => Self::HelpErrorScroll(*delta),
+            C::PopupSelect { delta } => Self::PopupSelect(*delta),
+            C::FieldStep { delta } => Self::FieldStep(*delta),
+            C::SectionStep { delta } => Self::SectionStep(*delta),
+            C::RootStep { delta } => Self::RootStep(*delta),
+            C::ListMove { delta } => Self::ListMove(*delta),
+            C::ListSelect { delta } => Self::ListSelect(*delta),
+            _ => Self::None,
+        }
     }
 }

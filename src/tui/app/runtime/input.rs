@@ -3,10 +3,15 @@ use crate::tui::app::commands::Command;
 use crate::tui::state::{FieldState, FormCommand, apply_command};
 
 impl App {
-    pub(super) fn dispatch_editor_key(&mut self, key: KeyEvent, command: Option<Command>) {
-        use crate::tui::app::commands::{Command::*, FieldCommand};
+    pub(super) fn dispatch_editor_key(
+        &mut self,
+        key: KeyEvent,
+        command: Option<Command>,
+        contexts: &[KeymapContext],
+    ) {
+        use crate::tui::app::commands::Command::*;
         let Some(command) = command else {
-            if let Some(edit) = crate::tui::app::keymap::literal(&key) {
+            if let Some(edit) = crate::tui::app::keymap::literal(&key, contexts) {
                 self.edit_focused(|field| field.edit_binding(edit, &key));
             }
             return;
@@ -14,9 +19,6 @@ impl App {
         let overlay = self.active_overlay().is_some();
         match command {
             Field { edit } => self.edit_focused(|field| field.edit_binding(edit, &key)),
-            ToggleCheckbox => {
-                self.edit_focused(|field| field.edit_binding(FieldCommand::ToggleCheckbox, &key))
-            }
             Host { name } => self.run_host_command(&name),
             OverlayClose => {
                 self.request_overlay_exit();

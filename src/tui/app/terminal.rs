@@ -1,6 +1,8 @@
 use std::{
+    cell::Cell,
     io::{self, IsTerminal, Stderr},
     ops::{Deref, DerefMut},
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::Once,
 };
 
@@ -17,6 +19,20 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 pub(crate) mod graphics;
 
 static PANIC_HOOK: Once = Once::new();
+thread_local! {
+    static CATCHING_HOST_PANIC: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Our panic hook normally restores the terminal before unwinding. A caught host
+/// panic must leave raw mode and the alternate screen active for the next command.
+pub(super) fn catch_host_panic<T>(run: impl FnOnce() -> T) -> std::thread::Result<T> {
+    CATCHING_HOST_PANIC.with(|catching| {
+        let previous = catching.replace(cfg!(panic = "unwind"));
+        let result = catch_unwind(AssertUnwindSafe(run));
+        catching.set(previous);
+        result
+    })
+}
 
 pub struct TerminalGuard {
     terminal: Terminal<CrosstermBackend<Stderr>>,
@@ -78,8 +94,10 @@ fn install_panic_hook() {
     PANIC_HOOK.call_once(|| {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |panic_info| {
-            restore_terminal();
-            previous(panic_info);
+            if !CATCHING_HOST_PANIC.get() {
+                restore_terminal();
+                previous(panic_info);
+            }
         }));
     });
 }

@@ -883,10 +883,20 @@ combinations, and an action. This example assigns a checkbox toggle to Ctrl+G.
 A custom file replaces the editor and modal bindings. Include the save, quit and
 help bindings you want to keep. For a complete starting point, Rust applications
 can read `UiOptions::builtin_keymap_json()` and pass the edited array to
-`with_keymap_json`. The shipped bindings live under `keymap/`, grouped by the
-context that owns them. Existing flat files are accepted. Field edits that a
-partial file omits keep their defaults. Rebinding a field edit removes its
-previous shortcut.
+`with_keymap_json`. The shipped bindings live under `keymap/`, grouped by
+context.
+
+In a partial map, field edits, overlay close and overlay entry navigation keep
+their defaults. Reusing a default ID replaces its entire row. A new ID binding
+the same edit replaces the old shortcut in the listed contexts. Two executable
+rows cannot share a chord in the same context. Use the existing row's ID to
+reassign that chord. Separate contexts can reuse a chord.
+
+Older flat files used `"dispatch":false` with `"kind":"none"` for named field
+edits. The loader recognizes those edits by exact ID. Other informational rows
+remain help text. An explicit command with `"dispatch":false` is disabled. In
+old files that listed Escape as both a root and overlay status reset, Escape
+still closes the overlay.
 
 The focused field gets first choice of a key. For example, Down selects the next
 option in a multi-option enum, while Tab moves to the next field. Nested editor
@@ -898,12 +908,18 @@ Rust hosts can register a synchronous handler with
 `UiOptions::with_host_command` and bind it using
 `{"kind":"host","name":"host:toggleArchived"}`. The handler receives the focused
 JSON Pointer within the active editor document and its optional JSON value. An
-absent value or an incomplete edit produces `None`. An explicit JSON null
-produces `Some(Value::Null)`. Return `CommandOutcome::Unchanged`,
-`Replace(value)` or `Reject(message)`. A replacement must fit the field and
-satisfy its validation rules. Rejections preserve the current edit buffer. The
-handler can change only that field. The CLI provides built-in commands. Host
-registration is available to Rust embedding programs.
+absent value produces `None`. An explicit JSON null produces
+`Some(Value::Null)`. If the field contains an incomplete value, the editor asks
+the user to finish it before calling the handler. Entry tabs and empty forms
+report that the command needs a focused field.
+
+Return `CommandOutcome::Unchanged`, `Replace(value)` or `Reject(message)`. A
+replacement must satisfy the field and document validation rules. A handler can
+set a nullable field to JSON null. Removing a property from the document is
+outside this API. A rejected edit or an unwinding handler panic preserves the
+field and displays a status message. Rust programs built with `panic = "abort"`
+terminate on a panic. The CLI provides the built-in commands. Rust embedding
+programs can register additional handlers.
 
 Each host name starts with `host:`, followed by an ASCII letter and then
 letters, digits, periods, underscores or hyphens. Duplicate registrations,

@@ -4,14 +4,13 @@ use anyhow::{Result, ensure};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::input::KeyAction;
-
 /// The JSON Pointer of the focused field in the document being edited.
 pub type JsonPointer = str;
 
 /// A host command only reads its focused field. A replacement uses that field's normal
 /// editing and validation path. A rejection leaves both the value and edit buffer intact.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum CommandOutcome {
     Unchanged,
     Replace(Value),
@@ -125,58 +124,12 @@ pub(crate) enum Command {
     ListSelect { delta: i32 },
     OverlayClose,
     OverlayEntryStep { delta: i32 },
-    ToggleCheckbox,
     Field { edit: FieldCommand },
     Host { name: String },
-    None,
 }
 
 impl Command {
     pub(crate) fn is_field_edit(&self) -> bool {
-        matches!(self, Self::Field { .. } | Self::ToggleCheckbox)
-    }
-
-    pub(crate) fn legacy(self) -> KeyAction {
-        match self {
-            Command::Save => KeyAction::Save,
-            Command::Quit => KeyAction::Quit,
-            Command::Leave => KeyAction::Leave,
-            Command::ResetStatus => KeyAction::ResetStatus,
-            Command::TogglePopup => KeyAction::TogglePopup,
-            Command::EditComposite => KeyAction::EditComposite,
-            Command::ShowHelp => KeyAction::ShowHelp,
-            Command::ViewContent => KeyAction::ViewContent,
-            Command::ContentClose => KeyAction::ContentClose,
-            Command::ContentToggleSource => KeyAction::ContentToggleSource,
-            Command::ContentStep { delta } => KeyAction::ContentStep(delta),
-            Command::ContentScroll {
-                horizontal,
-                vertical,
-            } => KeyAction::ContentScroll(horizontal, vertical),
-            Command::ContentPage { delta } => KeyAction::ContentPage(delta),
-            Command::ContentZoom { delta } => KeyAction::ContentZoom(delta),
-            Command::ContentFit => KeyAction::ContentFit,
-            Command::ContentHome => KeyAction::ContentHome,
-            Command::ContentEnd => KeyAction::ContentEnd,
-            Command::HelpClose => KeyAction::HelpClose,
-            Command::HelpPageStep { delta } => KeyAction::HelpPageStep(delta),
-            Command::HelpShortcutScroll { delta } => KeyAction::HelpShortcutScroll(delta),
-            Command::HelpShortcutPage { delta } => KeyAction::HelpShortcutPage(delta),
-            Command::HelpShortcutHome => KeyAction::HelpShortcutHome,
-            Command::HelpShortcutEnd => KeyAction::HelpShortcutEnd,
-            Command::HelpErrorScroll { delta } => KeyAction::HelpErrorScroll(delta),
-            Command::PopupClose => KeyAction::PopupClose,
-            Command::PopupSelect { delta } => KeyAction::PopupSelect(delta),
-            Command::PopupToggle => KeyAction::PopupToggle,
-            Command::PopupApply => KeyAction::PopupApply,
-            Command::FieldStep { delta } => KeyAction::FieldStep(delta),
-            Command::SectionStep { delta } => KeyAction::SectionStep(delta),
-            Command::RootStep { delta } => KeyAction::RootStep(delta),
-            Command::ListAddEntry => KeyAction::ListAddEntry,
-            Command::ListRemoveEntry => KeyAction::ListRemoveEntry,
-            Command::ListMove { delta } => KeyAction::ListMove(delta),
-            Command::ListSelect { delta } => KeyAction::ListSelect(delta),
-            _ => KeyAction::None,
-        }
+        matches!(self, Self::Field { .. })
     }
 }

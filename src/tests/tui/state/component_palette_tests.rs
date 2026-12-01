@@ -1,3 +1,4 @@
+use crate::tui::app::commands::FieldCommand;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -81,7 +82,7 @@ fn integer_step_uses_component_palette() {
         FieldState::from_schema_with_palette(integer_field_schema(), Arc::clone(&palette));
 
     let key = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
-    field.handle_key(&key);
+    field.edit_binding(FieldCommand::Increment, &key);
 
     assert_eq!(field.display_value(), "5");
 }
@@ -95,7 +96,7 @@ fn bool_labels_follow_palette_configuration() {
     assert_eq!(field.display_value(), "Off");
 
     let key = KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE);
-    field.handle_key(&key);
+    field.edit_binding(FieldCommand::ToggleCheckbox, &key);
 
     assert_eq!(field.display_value(), "On");
 }

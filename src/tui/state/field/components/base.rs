@@ -34,13 +34,6 @@ pub(crate) trait FieldComponent: FieldComponentClone + std::fmt::Debug {
         false
     }
 
-    #[cfg(test)]
-    fn handle_key(&mut self, schema: &FieldSchema, key: &crossterm::event::KeyEvent) -> bool {
-        let contexts = crate::tui::app::keymap::field_contexts(self.kind(), schema);
-        crate::tui::app::keymap::default_store()
-            .field_edit(key, &contexts)
-            .is_some_and(|edit| self.edit(schema, edit))
-    }
     fn seed_value(&mut self, schema: &FieldSchema, value: &Value);
     fn current_value(&self, schema: &FieldSchema) -> Result<Option<Value>, FieldCoercionError>;
     fn cursor_offset(&self, _schema: &FieldSchema) -> Option<usize> {

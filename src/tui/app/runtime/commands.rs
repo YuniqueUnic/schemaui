@@ -49,7 +49,7 @@ impl App {
             Modal::Help { .. } => self.handle_help_overlay_key(&key),
             Modal::Content { .. } => self.handle_content_viewer_key(&key),
             Modal::Popup(_) => self.handle_popup_key(key),
-            Modal::None => self.dispatch_editor_key(key, command),
+            Modal::None => self.dispatch_editor_key(key, command, &contexts),
         }
         Ok(())
     }

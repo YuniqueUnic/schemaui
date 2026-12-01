@@ -1,5 +1,5 @@
 use crate::tui::app::{
-    input::{InputRouter, KeyAction},
+    commands::Command,
     keymap::{self, KeymapContext},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -8,50 +8,49 @@ fn key(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
     KeyEvent::new(code, modifiers)
 }
 
-fn router() -> InputRouter {
-    InputRouter::new(keymap::default_store())
-}
-
 #[test]
-fn public_input_router_keeps_root_section_and_field_navigation() {
-    let router = router();
+fn root_navigation_and_modal_shortcuts_resolve_in_their_active_context() {
+    use Command::*;
+    use KeyCode::*;
+    use KeymapContext as C;
+    let store = keymap::default_store();
     let ctrl = KeyModifiers::CONTROL;
-    assert!(matches!(
-        router.classify(&key(KeyCode::Char('j'), ctrl)),
-        KeyAction::RootStep(-1)
-    ));
-    assert!(matches!(
-        router.classify(&key(KeyCode::Char('l'), ctrl)),
-        KeyAction::RootStep(1)
-    ));
-    assert!(matches!(
-        router.classify(&key(KeyCode::Tab, ctrl)),
-        KeyAction::SectionStep(1)
-    ));
-    assert!(matches!(
-        router.classify(&key(KeyCode::Tab, ctrl | KeyModifiers::SHIFT)),
-        KeyAction::SectionStep(-1)
-    ));
-    assert!(matches!(
-        router.classify(&key(KeyCode::BackTab, KeyModifiers::SHIFT)),
-        KeyAction::FieldStep(-1)
-    ));
-}
-
-#[test]
-fn help_only_text_bindings_do_not_override_raw_input() {
-    let router = router();
-
-    let left = router.classify(&key(KeyCode::Left, KeyModifiers::NONE));
-    let space = router.classify(&key(KeyCode::Char(' '), KeyModifiers::NONE));
-    let backspace = router.classify(&key(KeyCode::Backspace, KeyModifiers::NONE));
-    let ctrl_w = router.classify(&key(KeyCode::Char('w'), KeyModifiers::CONTROL));
-
-    assert!(matches!(left, KeyAction::Input(event) if event.code == KeyCode::Left));
-    assert!(matches!(space, KeyAction::Input(event) if event.code == KeyCode::Char(' ')));
-    assert!(matches!(backspace, KeyAction::Input(event) if event.code == KeyCode::Backspace));
-    assert!(matches!(ctrl_w, KeyAction::Input(event)
-        if event.code == KeyCode::Char('w') && event.modifiers == KeyModifiers::CONTROL));
+    let plain = KeyModifiers::NONE;
+    for (event, context, expected) in [
+        (key(Char('j'), ctrl), C::Default, RootStep { delta: -1 }),
+        (key(Char('l'), ctrl), C::Default, RootStep { delta: 1 }),
+        (key(Tab, ctrl), C::Default, SectionStep { delta: 1 }),
+        (
+            key(Tab, ctrl | KeyModifiers::SHIFT),
+            C::Default,
+            SectionStep { delta: -1 },
+        ),
+        (key(BackTab, ctrl), C::Default, SectionStep { delta: -1 }),
+        (
+            key(BackTab, KeyModifiers::SHIFT),
+            C::Default,
+            FieldStep { delta: -1 },
+        ),
+        (
+            key(Tab, KeyModifiers::SHIFT),
+            C::Default,
+            FieldStep { delta: -1 },
+        ),
+        (key(Esc, plain), C::Default, ResetStatus),
+        (key(Esc, plain), C::Help, HelpClose),
+        (key(Esc, plain), C::Popup, PopupClose),
+        (key(Char(' '), plain), C::Popup, PopupToggle),
+    ] {
+        assert_eq!(store.command(&event, &[context]), Some(&expected));
+    }
+    for event in [
+        key(Left, plain),
+        key(Char(' '), plain),
+        key(Backspace, plain),
+        key(Char('w'), ctrl),
+    ] {
+        assert_eq!(store.command(&event, &[C::Default]), None);
+    }
 }
 
 #[test]
@@ -102,39 +101,6 @@ fn default_keymap_exposes_field_local_edit_help_contexts() {
 }
 
 #[test]
-fn help_context_bindings_are_only_classified_when_requested() {
-    let store = keymap::default_store();
-    let esc = key(KeyCode::Esc, KeyModifiers::NONE);
-
-    assert!(!matches!(store.classify(&esc), Some(KeyAction::HelpClose)));
-    assert!(matches!(
-        store.classify_for_contexts(&esc, &[KeymapContext::Help]),
-        Some(KeyAction::HelpClose)
-    ));
-}
-
-#[test]
-fn popup_context_bindings_are_only_classified_when_requested() {
-    let store = keymap::default_store();
-    let esc = key(KeyCode::Esc, KeyModifiers::NONE);
-    let space = key(KeyCode::Char(' '), KeyModifiers::NONE);
-
-    assert!(!matches!(store.classify(&esc), Some(KeyAction::PopupClose)));
-    assert!(!matches!(
-        store.classify(&space),
-        Some(KeyAction::PopupToggle)
-    ));
-    assert!(matches!(
-        store.classify_for_contexts(&esc, &[KeymapContext::Popup]),
-        Some(KeyAction::PopupClose)
-    ));
-    assert!(matches!(
-        store.classify_for_contexts(&space, &[KeymapContext::Popup]),
-        Some(KeyAction::PopupToggle)
-    ));
-}
-
-#[test]
 fn custom_keymap_rejects_duplicate_ids() {
     let raw = r#"
 [
@@ -164,4 +130,76 @@ fn custom_keymap_rejects_duplicate_ids() {
             .contains("duplicate keymap entry id duplicate"),
         "unexpected error: {error}"
     );
+}
+
+#[test]
+fn released_flat_rows_resolve_by_id_and_context() {
+    use crate::tui::app::commands::FieldCommand;
+    use KeyCode::*;
+    use KeymapContext as C;
+    let rows = serde_json::json!([
+        {"id":"field.text.delete.backward","description":"Legacy erase","contexts":["text"],
+         "combos":["Ctrl+B"],"dispatch":false,"action":{"kind":"none"}},
+        {"id":"field.text.undo","description":"Disabled undo","contexts":["text"],
+         "combos":["Ctrl+Z"],"dispatch":false,"action":{"kind":"field","edit":"undo"}},
+        {"id":"field.boolean.toggle","description":"Reset checkbox","contexts":["boolean"],
+         "combos":["Space"],"action":{"kind":"resetStatus"}},
+        {"id":"status.reset","description":"Reset","contexts":["default","overlay"],
+         "combos":["Esc","Ctrl+X"],"action":{"kind":"resetStatus"}},
+        {"id":"new-numeric-step","description":"Adjust","contexts":["numeric"],"combos":["Ctrl+R"],
+         "action":{"kind":"field","edit":"increment"}},
+        {"id":"custom.note","description":"Read the host guide","contexts":["text"],
+         "combos":["Alt+G"],"dispatch":false,"action":{"kind":"none"}}
+    ]);
+    let map = keymap::KeymapStore::from_json(&rows.to_string()).unwrap();
+    let plain = KeyModifiers::NONE;
+    let ctrl = KeyModifiers::CONTROL;
+    let cases = [
+        (
+            C::TextInput,
+            key(Char('b'), ctrl),
+            Some(Command::Field {
+                edit: FieldCommand::Backspace,
+            }),
+        ),
+        (C::TextInput, key(Backspace, plain), None),
+        (C::TextInput, key(Char('z'), ctrl), None),
+        (C::TextInput, key(Char('g'), KeyModifiers::ALT), None),
+        (
+            C::NumericInput,
+            key(Char('r'), ctrl),
+            Some(Command::Field {
+                edit: FieldCommand::Increment,
+            }),
+        ),
+        (C::NumericInput, key(Right, plain), None),
+        (
+            C::RangeInput,
+            key(Right, plain),
+            Some(Command::Field {
+                edit: FieldCommand::Increment,
+            }),
+        ),
+        (
+            C::BooleanInput,
+            key(Char(' '), plain),
+            Some(Command::ResetStatus),
+        ),
+        (C::BooleanInput, key(Right, plain), None),
+        (C::Overlay, key(Esc, plain), Some(Command::OverlayClose)),
+        (C::Overlay, key(Char('x'), ctrl), Some(Command::ResetStatus)),
+        (C::Default, key(Esc, plain), Some(Command::ResetStatus)),
+        (C::Default, key(Char('s'), ctrl), None),
+    ];
+    for (context, event, expected) in cases {
+        assert_eq!(
+            map.command(&event, &[context]),
+            expected.as_ref(),
+            "{context:?} {event:?}"
+        );
+    }
+    let help = map.help_text(C::TextInput).unwrap();
+    assert!(help.contains("Ctrl+B -> Legacy erase"));
+    assert!(help.contains("Alt+G -> Read the host guide"));
+    assert!(!help.contains("Disabled undo"));
 }

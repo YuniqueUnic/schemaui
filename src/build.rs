@@ -102,12 +102,12 @@ impl Locale {
         }
     }
 
-    fn kind(self, dispatch: bool) -> &'static str {
-        match (self, dispatch) {
-            (Locale::En, true) => "command",
-            (Locale::En, false) => "local edit",
-            (Locale::Zh, true) => "命令",
-            (Locale::Zh, false) => "局部编辑",
+    fn kind(self, action: Option<&str>) -> &'static str {
+        match (self, action) {
+            (Locale::En, Some("field" | "toggleCheckbox")) => "local edit",
+            (Locale::En, _) => "command",
+            (Locale::Zh, Some("field" | "toggleCheckbox")) => "局部编辑",
+            (Locale::Zh, _) => "命令",
         }
     }
 }
@@ -232,13 +232,7 @@ fn render_shortcut_block(entries: &[KeymapDocEntry], locale: Locale) -> String {
                         .collect::<Vec<_>>()
                         .join(" / "),
                     escape_markdown_cell(locale.description(entry)),
-                    format!(
-                        "`{}`",
-                        locale.kind(!matches!(
-                            entry.action["kind"].as_str(),
-                            Some("field" | "toggleCheckbox")
-                        ))
-                    ),
+                    format!("`{}`", locale.kind(entry.action["kind"].as_str())),
                 ]
             })
             .collect::<Vec<_>>();

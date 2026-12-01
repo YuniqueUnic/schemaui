@@ -40,6 +40,25 @@ fn host_binding(name: &str, combo: &str) -> Value {
 fn host_registration_and_bindings_are_checked_without_opening_a_terminal() {
     let noop = |_: &str, _: Option<&Value>| CommandOutcome::Unchanged;
     let raw = serde_json::to_string(&[host_binding("example", "Ctrl+G")]).unwrap();
+    for (first, second) in [
+        ("Ctrl+G", "Control+Shift+g"),
+        ("BackTab", "Shift+Tab"),
+        ("Ctrl+BackTab", "Control+Shift+Tab"),
+    ] {
+        let collision = json!([host_binding("first", first), host_binding("second", second)]);
+        let error = UiOptions::default()
+            .with_keymap_json(&collision.to_string())
+            .expect_err("equivalent chords in the same context should conflict")
+            .to_string();
+        for expected in ["first", "second", second, "conflicts"] {
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+    let mut other_context = host_binding("second", "Ctrl+G");
+    other_context["contexts"] = json!(["boolean"]);
+    UiOptions::default()
+        .with_keymap_json(&json!([host_binding("first", "Ctrl+G"), other_context]).to_string())
+        .unwrap();
     let unregistered = UiOptions::default().with_keymap_json(&raw).unwrap();
     assert!(
         unregistered
@@ -120,6 +139,7 @@ fn host_receives_the_focused_document_value_and_nested_edits_survive_saving() {
     let options = options_with(&[
         host_binding("review", "Ctrl+G"),
         host_binding("reject", "Ctrl+B"),
+        host_binding("panic", "Ctrl+U"),
     ])
     .with_host_command("host:review", move |pointer, value| {
         observed
@@ -139,7 +159,28 @@ fn host_receives_the_focused_document_value_and_nested_edits_survive_saving() {
         CommandOutcome::Reject("Review denied".into())
     })
     .unwrap();
+    let options = options
+        .with_host_command("host:panic", |_, _| panic!("isolated test callback"))
+        .unwrap();
     options.validate_commands().unwrap();
+    let mut empty = configured(
+        json!({"type":"object","properties":{}}),
+        json!({}),
+        options.clone(),
+    );
+    ctrl(&mut empty, 'g');
+    assert!(screen(&mut empty, 120, 28).contains("host:review applies to a focused field"));
+    let mut entries = configured(
+        json!({"type":"object","properties":{"rows":{"type":"array","items":{
+        "type":"object","properties":{"memo":{"type":"string"}}}}}}),
+        json!({"rows":[{"memo":"keep"}]}),
+        options.clone(),
+    );
+    ctrl(&mut entries, 'e');
+    ctrl(&mut entries, 'g');
+    assert!(screen(&mut entries, 120, 28).contains("host:review applies to a focused field"));
+    assert!(calls.lock().unwrap().is_empty());
+
     let schema = json!({"type":"object","properties":{
         "flag":{"type":"boolean"}, "item":{"oneOf":[{"title":"Item","type":"object","properties":{"enabled":{"type":"boolean"}}},{"type":"string"}]},
         "nullable":{"type":["boolean","null"]}, "num":{"type":"number"}, "text":{"type":"string"}
@@ -149,6 +190,8 @@ fn host_receives_the_focused_document_value_and_nested_edits_survive_saving() {
         json!({"item":{"enabled":false},"num":1,"text":"keep"}),
         options,
     );
+    ctrl(&mut app, 'u');
+    assert!(screen(&mut app, 120, 28).contains("host:panic panicked"));
     ctrl(&mut app, 'g');
     key(&mut app, KeyCode::Tab, KeyModifiers::NONE);
     ctrl(&mut app, 'e');
@@ -185,8 +228,13 @@ fn host_receives_the_focused_document_value_and_nested_edits_survive_saving() {
 
 #[test]
 fn invalid_replacements_preserve_existing_data_and_an_unfinished_sibling_buffer() {
+    let unfinished_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let calls = Arc::clone(&unfinished_calls);
     let options = options_with(&[host_binding("set", "Ctrl+G")])
-        .with_host_command("host:set", |pointer, _| {
+        .with_host_command("host:set", move |pointer, _| {
+            if pointer == "/number" {
+                calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
             CommandOutcome::Replace(match pointer {
                 "/b" => json!("on"),
                 "/count" => json!(99),
@@ -220,6 +268,12 @@ fn invalid_replacements_preserve_existing_data_and_an_unfinished_sibling_buffer(
     key(&mut app, KeyCode::Tab, KeyModifiers::NONE);
     key(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
     key(&mut app, KeyCode::Char('-'), KeyModifiers::NONE);
+    ctrl(&mut app, 'g');
+    assert!(screen(&mut app, 120, 28).contains("before running host:set"));
+    assert_eq!(
+        unfinished_calls.load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
     assert_eq!(
         app.root_form_mut().focused_field().unwrap().display_value(),
         "-"

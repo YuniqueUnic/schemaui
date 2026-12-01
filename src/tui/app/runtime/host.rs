@@ -12,11 +12,13 @@ use crate::tui::{
 impl App {
     pub(super) fn run_host_command(&mut self, name: &str) {
         let overlay = self.active_overlay();
-        if overlay.is_some_and(|editor| !editor.form_is_focused()) {
-            return;
-        }
         let form = overlay.map_or(&self.form_state, |editor| editor.form_state());
-        let Some(field) = form.focused_field() else {
+        let Some(field) = form
+            .focused_field()
+            .filter(|_| overlay.is_none_or(|editor| editor.form_is_focused()))
+        else {
+            self.status
+                .set_raw(format!("{name} applies to a focused field"));
             return;
         };
         let Some(handler) = self.options.hosts.get(name) else {
@@ -24,11 +26,24 @@ impl App {
                 .set_raw(format!("Unregistered host command {name}"));
             return;
         };
-        let current = form
-            .value_at_field_path(&field.schema.path, [field])
-            .ok()
-            .flatten();
-        let value = match handler(&field.schema.pointer, current.as_ref()) {
+        let current = match form.value_at_field_path(&field.schema.path, [field]) {
+            Ok(current) => current,
+            Err(_) => {
+                self.status.set_raw(format!(
+                    "Fix {} before running {name}",
+                    field.schema.display_label()
+                ));
+                return;
+            }
+        };
+        let Ok(outcome) = crate::tui::app::terminal::catch_host_panic(|| {
+            handler(&field.schema.pointer, current.as_ref())
+        }) else {
+            self.status
+                .set_raw(format!("{name} panicked. The field was left unchanged."));
+            return;
+        };
+        let value = match outcome {
             CommandOutcome::Unchanged => return,
             CommandOutcome::Reject(reason) => {
                 self.status.set_raw(reason);

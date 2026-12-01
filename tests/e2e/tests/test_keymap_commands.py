@@ -1,8 +1,9 @@
-"""Exercise a flat custom keymap at the native CLI boundary."""
+"""Exercise custom keymaps through the native CLI and an embedding Rust application."""
 
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,7 @@ class KeymapCommandJourney(unittest.TestCase):
             binding("Toggle review", "boolean", "Ctrl+G", "toggleCheckbox"),
             binding("Trim last letter", "text", "Ctrl+B", "field", edit="backspace"),
             binding("Next field", "default", "Tab", "fieldStep", delta=1),
+            binding("Previous field", "default", "Shift+Tab", "fieldStep", delta=-1),
             binding("Save", "default", "Ctrl+S", "save"),
             binding("Exit", "default", "Ctrl+Q", "quit"),
             binding("Help", "default", "Ctrl+T", "showHelp"),
@@ -49,7 +51,8 @@ class KeymapCommandJourney(unittest.TestCase):
                 press(b"\x1b")
                 resize(35, 101)
                 receive(lambda data: b"Memo" in data)
-                press(b"\x13\x11")
+                # A terminal sends BackTab as CSI Z. The following 'z' must land on the checkbox.
+                press(b"\x1b[Zz\x13\x11")
                 receive(lambda data: b"\x1b[?1049l" in data)
             self.assertEqual(json.loads((work / "saved.json").read_bytes()), {"flag": True, "memo": "ABxy"})
             (work / "saved.json").unlink()
@@ -58,6 +61,44 @@ class KeymapCommandJourney(unittest.TestCase):
             self.assertNotEqual(invalid.returncode, 0)
             self.assertIn(b"host:unset", invalid.stderr)
             self.assertNotIn(b"\x1b[?1049h", invalid.stderr)
+            collision = [binding("First action", "default", "BackTab", "quit"),
+                         binding("Second action", "default", "Shift+Tab", "save")]
+            (work / "keys.json").write_text(json.dumps(collision))
+            conflict = subprocess.run([binary, *args], cwd=work, capture_output=True, timeout=10)
+            self.assertNotEqual(conflict.returncode, 0)
+            self.assertIn(b"First action", conflict.stderr)
+            self.assertIn(b"Second action", conflict.stderr)
+            self.assertNotIn(b"\x1b[?1049h", conflict.stderr)
+
+    def test_host_panic_keeps_the_terminal_in_editing_mode(self):
+        root = Path(__file__).resolve().parents[3]
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            (work / "src").mkdir()
+            shutil.copyfile(root / "tests/e2e/fixtures/host-panic.rs", work / "src/main.rs")
+            shutil.copyfile(root / "Cargo.lock", work / "Cargo.lock")
+            (work / "Cargo.toml").write_text(
+                '[package]\nname = "panic-host"\nversion = "0.0.0"\nedition = "2024"\n'
+                '[dependencies]\nserde_json = "1"\n'
+                f'schemaui = {{ path = {json.dumps(str(root))}, default-features = false, features = ["tui", "json"] }}\n'
+            )
+            cargo = shutil.which("mbx") or "cargo"
+            build_env = os.environ.copy()
+            if cargo == "cargo":
+                build_env.setdefault("CARGO_TARGET_DIR", str(root / "target"))
+            build = subprocess.run([cargo, "build", "--message-format=json"], cwd=work,
+                                   env=build_env, stdout=subprocess.PIPE, check=True)
+            messages = (json.loads(line) for line in build.stdout.splitlines() if line.startswith(b"{"))
+            binary = next(row["executable"] for row in messages
+                          if row.get("executable") and row["target"]["name"] == "panic-host")
+            with terminal(binary, work, []) as (press, receive, _):
+                receive(lambda data: b"Reviewed" in data)
+                press(b"\x07")
+                response = receive(lambda data: b"host:review" in data and b"left unchanged" in data)
+                self.assertNotIn(b"\x1b[?1049l", response)
+                press(b" \x13\x11")
+                receive(lambda data: b"\x1b[?1049l" in data)
+            self.assertEqual(json.loads((work / "saved.json").read_bytes()), {"reviewed": True})
 
 
 if __name__ == "__main__":

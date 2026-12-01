@@ -47,12 +47,14 @@ impl App {
         let Modal::Content { viewer, .. } = &mut self.modal else {
             return;
         };
-        match self
+        let Some(command) = self
             .keymap_store
             .command(key, &[KeymapContext::Content])
             .cloned()
-            .unwrap_or(crate::tui::app::commands::Command::None)
-        {
+        else {
+            return;
+        };
+        match command {
             Command::ShowHelp => self.toggle_help_overlay(),
             Command::ContentClose => self.modal.close(),
             Command::ContentToggleSource => viewer.toggle_source(&mut self.content_renderer),
