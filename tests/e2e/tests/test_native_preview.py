@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+import errno
 import json
 import os
 from pathlib import Path
@@ -79,14 +80,22 @@ def terminal(binary, work):
                 if os.waitstatus_to_exitcode(status) != 0:
                     raise AssertionError(f"TUI exited with status {status}")
                 break
-            time.sleep(0.01)
+            if select.select([fd], [], [], 0.02)[0]:
+                try:
+                    os.read(fd, 131072)
+                except OSError as error:
+                    if error.errno != errno.EIO:  # Linux signals terminal EOF with EIO.
+                        raise
         if pid:
             raise AssertionError("TUI did not exit after saving")
     finally:
-        if pid:
-            os.kill(pid, signal.SIGTERM)
-            os.waitpid(pid, 0)
+        # Release the master first. macOS can hold the exiting child in tty
+        # teardown as long as the parent retains unread terminal output.
         os.close(fd)
+        if pid:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
+            os.waitpid(pid, 0)
 
 
 def frames(stream):
