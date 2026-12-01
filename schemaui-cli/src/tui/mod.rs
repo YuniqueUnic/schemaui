@@ -28,11 +28,10 @@ pub fn run_cli(args: &CommonArgs) -> Result<()> {
     if let Some(cell_size) = args.image_cell_size {
         options = options.with_image_cell_size(cell_size);
     }
-    lifecycle::run(
-        prepare_session(args)?,
-        FrontendOptions::Tui(options),
-        args.timeout,
-    )
+    lifecycle::run(prepare_session(args)?, args.timeout, |ui, images| {
+        options.images = images;
+        ui.run(FrontendOptions::Tui(options))
+    })
 }
 
 pub fn run_snapshot_cli(cmd: TuiSnapshotCommand) -> Result<()> {
@@ -46,24 +45,15 @@ pub fn run_snapshot_cli(cmd: TuiSnapshotCommand) -> Result<()> {
     let form_module = cmd.out_dir.join("tui_form_schema.rs");
     let layout_module = cmd.out_dir.join("tui_layout_nav.rs");
 
-    pre_tui::generate_tui_artifacts_module_from_value(
+    let bundle = schemaui::precompile::build_ui_artifact_bundle_with_images(
         &resolved.schema,
         resolved.defaults.as_ref(),
-        &tui_module,
-        &cmd.tui_fn,
+        &cmd.common.image_options(resolved.schema_directory),
     )?;
-    pre_tui::generate_tui_form_schema_module_from_value(
-        &resolved.schema,
-        resolved.defaults.as_ref(),
-        &form_module,
-        &cmd.form_fn,
-    )?;
-    pre_tui::generate_tui_layout_nav_module_from_value(
-        &resolved.schema,
-        resolved.defaults.as_ref(),
-        &layout_module,
-        &cmd.layout_fn,
-    )?;
+    crate::session::diagnostics::report_unembedded_images(&bundle.unembedded_images);
+    pre_tui::write_tui_artifacts_module(&bundle.tui, &tui_module, &cmd.tui_fn)?;
+    pre_tui::write_tui_form_schema_module(&bundle.tui.form_schema, &form_module, &cmd.form_fn)?;
+    pre_tui::write_tui_layout_nav_module(&bundle.tui.layout_nav, &layout_module, &cmd.layout_fn)?;
 
     eprintln!("Generated TUI artifact modules:");
     eprintln!("  TuiArtifacts module:    {:?}", tui_module);

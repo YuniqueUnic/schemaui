@@ -2,9 +2,12 @@ use std::{
     borrow::Cow,
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use include_dir::{Dir, include_dir};
+
+use crate::rich::{ImageBytes, RichContentId, images::ImageFiles};
 
 pub static DIST: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/web/dist");
 
@@ -17,6 +20,39 @@ pub struct AssetResponse {
 
 pub trait WebAssetProvider: Send + Sync + std::fmt::Debug + 'static {
     fn load(&self, path: &str) -> Option<AssetResponse>;
+
+    /// Return bytes for a raster image declared by this session.
+    fn declared_image(&self, _id: &RichContentId) -> Option<ImageBytes> {
+        None
+    }
+}
+
+#[derive(Debug)]
+/// Serves the encoded images declared by this session alongside the frontend assets.
+struct SessionImages {
+    frontend: Arc<dyn WebAssetProvider>,
+    files: ImageFiles,
+}
+
+pub(crate) fn with_session_images(
+    frontend: Arc<dyn WebAssetProvider>,
+    files: ImageFiles,
+) -> Arc<dyn WebAssetProvider> {
+    if files.is_empty() {
+        frontend
+    } else {
+        Arc::new(SessionImages { frontend, files })
+    }
+}
+
+impl WebAssetProvider for SessionImages {
+    fn load(&self, path: &str) -> Option<AssetResponse> {
+        self.frontend.load(path)
+    }
+
+    fn declared_image(&self, id: &RichContentId) -> Option<ImageBytes> {
+        self.files.get(id).cloned()
+    }
 }
 
 #[derive(Debug, Default, Clone)]

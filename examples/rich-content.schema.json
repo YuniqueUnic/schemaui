@@ -9,6 +9,18 @@
       "description": "`x-content` attaches a figure or prose block to the node itself. The AST carries the source; the engine renders and sanitises it at session build time. Switch the theme in the header — diagram variants for both are already in the payload, so switching costs nothing.",
       "type": "object",
       "properties": {
+        "chart_style": {
+          "type": "string",
+          "title": "Choose a chart",
+          "enum": ["line", "bars"],
+          "default": "line",
+          "x-control": "radio",
+          "x-content": { "type": "image", "src": "./rich-content-images/line.png", "alt": "Seven illustrative values plotted in sequence" },
+          "x-options": [
+            { "label": "Line", "content": { "type": "image", "src": "./rich-content-images/line.png", "alt": "Blue line connecting the seven values" } },
+            { "label": "Bars", "content": { "type": "image", "src": "./rich-content-images/bars.png", "alt": "Green bars comparing the same seven values" } }
+          ]
+        },
         "deploy_flow": {
           "title": "Mermaid figure",
           "description": "A rendered diagram, shown above the (unused) control. The value is a placeholder; the figure is the point.",

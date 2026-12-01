@@ -21,6 +21,10 @@ pub struct RichContentId(pub String);
 
 impl RichContentId {
     pub fn of(content: &RichContent) -> Self {
+        Self::from_source(content.kind(), content.source())
+    }
+
+    pub(crate) fn from_source(kind: &str, source: &str) -> Self {
         // FNV-1a, 64-bit: the offset basis and prime from the reference
         // definition, so the TypeScript twin in the SPA produces the same
         // bytes (locked by shared fixtures in the tests on both sides).
@@ -34,9 +38,9 @@ impl RichContentId {
                 hash = hash.wrapping_mul(PRIME);
             }
         };
-        absorb(content.kind().as_bytes());
+        absorb(kind.as_bytes());
         absorb(&[0]);
-        absorb(content.source().as_bytes());
+        absorb(source.as_bytes());
         Self(format!("{hash:016x}"))
     }
 }

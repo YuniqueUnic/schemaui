@@ -4,7 +4,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::rich::{DiagramTheme, FigureRenderer};
+use crate::rich::{
+    DiagramTheme, FigureError, FigureRenderer, ImageError, ImageOptions, images::ImageResolver,
+};
+use crate::tui::content::PreviewReason;
 
 use super::raster::{RasterInput, RasterOutput, Rasterizer};
 
@@ -29,7 +32,7 @@ struct Request {
 struct WorkState {
     generation: u64,
     pending: Option<Request>,
-    completed: Option<(u64, Result<ImageResult, String>)>,
+    completed: Option<(u64, Result<ImageResult, PreviewReason>)>,
     stopping: bool,
     finished: bool,
 }
@@ -54,7 +57,7 @@ impl ImageWorkerClient {
         id
     }
 
-    pub fn take(&self, id: u64) -> Option<Result<ImageResult, String>> {
+    pub fn take(&self, id: u64) -> Option<Result<ImageResult, PreviewReason>> {
         let mut state = self.0.state.lock().expect("image work state poisoned");
         if state.generation != id {
             return None;
@@ -64,9 +67,11 @@ impl ImageWorkerClient {
         {
             return state.completed.take().map(|(_, result)| result);
         }
-        state
-            .finished
-            .then(|| Err("Image preview worker stopped before completing the image".into()))
+        state.finished.then(|| {
+            Err(PreviewReason::Failed(
+                "Image preview worker stopped before completing the image".into(),
+            ))
+        })
     }
 
     pub fn cancel(&self, id: u64) {
@@ -85,16 +90,19 @@ pub(super) struct ImageWorker {
 }
 
 impl ImageWorker {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(options: ImageOptions) -> Result<Self, String> {
         let shared = Arc::new(Shared::default());
         let worker = shared.clone();
+        let can_fetch = options.allow_remote;
         let thread = thread::Builder::new()
             .name("schemaui-images".into())
-            .spawn(move || run(worker))
+            .spawn(move || run(worker, options))
             .map_err(|error| format!("cannot start image preview worker: {error}"))?;
         Ok(Self {
             shared,
-            thread: Some(thread),
+            // A slow opted-in HTTPS fetch must not hold up closing an interactive
+            // session. Drop signals the worker; the active request has a hard timeout.
+            thread: (!can_fetch).then_some(thread),
         })
     }
 
@@ -133,7 +141,8 @@ impl Drop for WorkerExit {
     }
 }
 
-fn run(shared: Arc<Shared>) {
+fn run(shared: Arc<Shared>, options: ImageOptions) {
+    let mut images = ImageResolver::new(&options);
     let _exit = WorkerExit(shared.clone());
     let mut rasterizer = Rasterizer::default();
     let mut next_frame = Instant::now();
@@ -168,11 +177,22 @@ fn run(shared: Arc<Shared>) {
         next_frame = Instant::now() + IMAGE_FRAME_INTERVAL;
         let result = match request.input {
             ImageWork::Prepare(renderer, source) => renderer
-                .render(&source, DiagramTheme::Light)
-                .and_then(|asset| rasterizer.prepare(asset, &current))
+                .render(&source, DiagramTheme::Light, &mut images)
+                .map_err(|error| match error {
+                    FigureError::Image(ImageError::RemoteDisabled) => {
+                        PreviewReason::Unsupported("Remote images are off. Showing source.".into())
+                    }
+                    error => PreviewReason::Failed(error.to_string()),
+                })
+                .and_then(|asset| {
+                    rasterizer
+                        .prepare(asset, &current)
+                        .map_err(PreviewReason::Failed)
+                })
                 .map(|size| size.map(|(width, height)| ImageResult::Prepared(width, height))),
             ImageWork::Render(input) => rasterizer
                 .render(input, &current)
+                .map_err(PreviewReason::Failed)
                 .map(|output| output.map(ImageResult::Rendered)),
         };
         let mut state = shared.state.lock().expect("image work state poisoned");

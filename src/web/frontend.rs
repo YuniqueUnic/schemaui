@@ -1,10 +1,9 @@
 use anyhow::{Context, Result};
-use std::sync::Arc;
 
 use crate::core::frontend::{Frontend, FrontendContext, SessionOutcome, format_budget};
-use crate::rich::collect_assets;
+use crate::rich::ImageOptions;
 
-use super::session::{ServeOptions, WebSessionConfig, bind_session};
+use super::session::{ServeOptions, WebSessionBuilder, bind_session};
 
 /// Web frontend implementation that consumes a prepared `FrontendContext`
 /// and runs the browser-based UI via a temporary HTTP server.
@@ -15,6 +14,15 @@ pub struct WebFrontend {
 
 impl WebFrontend {
     pub async fn run_async(self, ctx: FrontendContext) -> Result<SessionOutcome> {
+        self.run_async_with_images(ctx, ImageOptions::default())
+            .await
+    }
+
+    pub async fn run_async_with_images(
+        self,
+        ctx: FrontendContext,
+        images: ImageOptions,
+    ) -> Result<SessionOutcome> {
         let budget = ctx.time_remaining();
         if let Some(draft) = ctx.draft.as_ref()
             && draft.restored
@@ -25,8 +33,23 @@ impl WebFrontend {
             );
         }
         let addr = self.serve.socket_addr();
-        let config = web_session_config(ctx, &self.serve);
-        let title = &config.title.clone().unwrap_or_default();
+        if images.allow_remote {
+            let count = crate::rich::images::declarations(&ctx.ui_ast)
+                .filter(|(_, src)| {
+                    src.get(..8)
+                        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
+                })
+                .count();
+            if count > 0 {
+                eprintln!("Fetching {count} remote image(s)…");
+            }
+        }
+        let config = tokio::task::spawn_blocking(move || {
+            WebSessionBuilder::from_frontend(ctx, &self.serve, images)
+        })
+        .await
+        .context("preparing session assets")??;
+        let title = config.title.clone().unwrap_or_default();
         let bound = bind_session(config, addr)
             .await
             .context("failed to bind web session")?;
@@ -44,45 +67,22 @@ impl WebFrontend {
         eprintln!("Press Ctrl+C to abort the session.");
         bound.run().await.context("web UI session failed")
     }
-}
-
-impl Frontend for WebFrontend {
-    fn run(self, ctx: FrontendContext) -> Result<SessionOutcome> {
+    pub(crate) fn run_with_images(
+        self,
+        ctx: FrontendContext,
+        images: ImageOptions,
+    ) -> Result<SessionOutcome> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .context("failed to initialize tokio runtime")?;
 
-        runtime.block_on(self.run_async(ctx))
+        runtime.block_on(self.run_async_with_images(ctx, images))
     }
 }
 
-fn web_session_config(ctx: FrontendContext, serve: &ServeOptions) -> WebSessionConfig {
-    let FrontendContext {
-        title,
-        description,
-        ui_ast,
-        layout,
-        initial_data,
-        schema,
-        validator: _,
-        deadline,
-        draft,
-    } = ctx;
-
-    WebSessionConfig {
-        title,
-        description,
-        // The pipeline hands over a bare AST; rendering its rich content is
-        // web's job, so the TUI path never pays for it.
-        rich: collect_assets(&ui_ast),
-        ui_ast,
-        layout,
-        data: initial_data,
-        schema,
-        asset_provider: Arc::clone(&serve.assets),
-        deadline,
-        theme: serve.theme.clone(),
-        draft,
+impl Frontend for WebFrontend {
+    fn run(self, ctx: FrontendContext) -> Result<SessionOutcome> {
+        self.run_with_images(ctx, ImageOptions::default())
     }
 }

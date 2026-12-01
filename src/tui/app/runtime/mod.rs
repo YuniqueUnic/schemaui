@@ -88,6 +88,7 @@ impl App {
         let content_renderer = crate::tui::content::ContentRenderer::new(
             options.image_protocol,
             options.image_cell_size,
+            options.images.clone(),
         );
         Self {
             form_state,

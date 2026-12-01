@@ -1,10 +1,4 @@
-use std::{
-    future::IntoFuture,
-    net::{IpAddr, SocketAddr},
-    path::PathBuf,
-    sync::Arc,
-    time::Instant,
-};
+use std::{future::IntoFuture, net::SocketAddr, sync::Arc, time::Instant};
 
 use anyhow::{Context, Result, anyhow};
 use axum::{
@@ -17,7 +11,7 @@ use axum::{
 };
 use jsonschema::{Validator, validator_for};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio::{
     net::TcpListener,
     sync::{Mutex, oneshot},
@@ -26,18 +20,16 @@ use tokio::{
 use ts_rs::TS;
 
 use crate::draft::SessionDraft;
-use crate::io::{DocumentFormat, input::schema_with_defaults, output::OutputOptions};
-use crate::precompile::UiArtifactBundle;
-use crate::rich::{RichAssets, collect_assets};
-use crate::schema::metadata::root_schema_header;
+use crate::io::{DocumentFormat, output::OutputOptions};
+use crate::rich::{RichAssets, images::inline_assets};
 
-use super::assets::{EmbeddedAssets, FilesystemAssets, WebAssetProvider};
+use super::assets::WebAssetProvider;
 use super::theme::Theme;
 use submission::{SessionData, post_exit, post_save};
 
 mod submission;
 use crate::core::frontend::SessionOutcome;
-use crate::ui_ast::{UiAst, UiAstBundle, UiLayout, build_ui_ast_bundle};
+use crate::ui_ast::{UiAst, UiLayout};
 
 /// The contract this server speaks, reported in every session response.
 ///
@@ -67,167 +59,9 @@ pub enum Capability {
     ContentRender,
 }
 
-pub struct WebSessionBuilder {
-    schema: Value,
-    defaults: Option<Value>,
-    title: Option<String>,
-    description: Option<String>,
-    asset_provider: Arc<dyn WebAssetProvider>,
-    ui_bundle: Option<UiAstBundle>,
-    ui_artifact_bundle: Option<UiArtifactBundle>,
-    deadline: Option<Instant>,
-    theme: Option<Theme>,
-    draft: Option<SessionDraft>,
-}
-
-impl WebSessionBuilder {
-    pub fn new(schema: Value) -> Self {
-        Self {
-            schema,
-            defaults: None,
-            title: None,
-            description: None,
-            #[allow(clippy::default_constructed_unit_structs)]
-            asset_provider: Arc::new(EmbeddedAssets::default()),
-            ui_bundle: None,
-            ui_artifact_bundle: None,
-            deadline: None,
-            theme: None,
-            draft: None,
-        }
-    }
-
-    pub fn with_title(mut self, title: impl Into<String>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    pub fn with_description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into());
-        self
-    }
-
-    pub fn with_initial_data(mut self, data: Value) -> Self {
-        self.defaults = Some(data);
-        self
-    }
-
-    pub fn with_asset_provider(mut self, provider: Arc<dyn WebAssetProvider>) -> Self {
-        self.asset_provider = provider;
-        self
-    }
-
-    pub fn with_filesystem_assets<P: Into<PathBuf>>(mut self, root: P) -> Self {
-        self.asset_provider = Arc::new(FilesystemAssets::new(root));
-        self
-    }
-
-    /// Provide a prepared UiAst for this schema.
-    pub fn with_ui_ast(mut self, ast: UiAst) -> Self {
-        self.ui_bundle = Some(UiAstBundle::from_ui_ast(ast));
-        self
-    }
-
-    /// Provide a prepared bundle of shared UI artifacts for this schema.
-    pub fn with_ui_bundle(mut self, bundle: UiAstBundle) -> Self {
-        self.ui_bundle = Some(bundle);
-        self
-    }
-
-    /// Provide a prepared UI artifact bundle.
-    pub fn with_ui_artifact_bundle(mut self, bundle: UiArtifactBundle) -> Self {
-        self.ui_artifact_bundle = Some(bundle);
-        self
-    }
-
-    /// Stop the session at `deadline`, reporting [`SessionOutcome::TimedOut`].
-    pub fn with_deadline(mut self, deadline: Option<Instant>) -> Self {
-        self.deadline = deadline;
-        self
-    }
-
-    /// Serve `theme` alongside the built-in stylesheet.
-    pub fn with_theme(mut self, theme: Option<Theme>) -> Self {
-        self.theme = theme;
-        self
-    }
-
-    /// Persist saves to `draft`, so an interrupted session can be resumed.
-    pub fn with_draft(mut self, draft: Option<SessionDraft>) -> Self {
-        self.draft = draft;
-        self
-    }
-
-    pub fn build(mut self) -> Result<WebSessionConfig> {
-        let data = self
-            .defaults
-            .take()
-            .unwrap_or_else(|| Value::Object(Map::new()));
-        let schema = schema_with_defaults(&self.schema, &data);
-        let (schema_title, description) = root_schema_header(&schema);
-        let bundle = if let Some(bundle) = self.ui_artifact_bundle.take() {
-            bundle.ui
-        } else if let Some(bundle) = self.ui_bundle.take() {
-            bundle
-        } else {
-            build_ui_ast_bundle(&schema)?
-        };
-        let (ui_ast, layout) = bundle.into_parts();
-        Ok(WebSessionConfig {
-            title: self.title.or(schema_title),
-            description: self.description.or(description),
-            // Rendered once, here, rather than on every session response: a
-            // session is served many times but built once.
-            rich: collect_assets(&ui_ast),
-            ui_ast,
-            layout,
-            data,
-            schema,
-            asset_provider: self.asset_provider,
-            deadline: self.deadline,
-            theme: self.theme,
-            draft: self.draft,
-        })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct WebSessionConfig {
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub ui_ast: UiAst,
-    pub layout: UiLayout,
-    /// Rendered rich content for everything the schema declared, computed at
-    /// build time and served verbatim afterwards.
-    pub rich: Option<RichAssets>,
-    pub data: Value,
-    pub schema: Value,
-    pub asset_provider: Arc<dyn WebAssetProvider>,
-    pub deadline: Option<Instant>,
-    pub theme: Option<Theme>,
-    pub draft: Option<SessionDraft>,
-}
-
-impl WebSessionConfig {
-    pub fn session_response(&self) -> SessionResponse {
-        SessionResponse {
-            api_version: API_VERSION.to_string(),
-            capabilities: capabilities(self.theme.as_ref(), self.draft.as_ref()),
-            title: self.title.clone(),
-            description: self.description.clone(),
-            ui_ast: self.ui_ast.clone(),
-            data: self.data.clone(),
-            formats: DocumentFormat::available_formats()
-                .into_iter()
-                .map(|format| format.to_string())
-                .collect(),
-            layout: self.layout.clone(),
-            rich: self.rich.clone(),
-            expires_in_ms: remaining_ms(self.deadline),
-            draft_restored: self.draft.as_ref().is_some_and(|draft| draft.restored),
-        }
-    }
-}
+mod config;
+mod image_routes;
+pub use config::{ServeOptions, WebSessionBuilder, WebSessionConfig};
 
 /// What this session offers beyond the mandatory endpoints.
 fn capabilities(theme: Option<&Theme>, draft: Option<&SessionDraft>) -> Vec<Capability> {
@@ -254,61 +88,6 @@ fn remaining_ms(deadline: Option<Instant>) -> Option<u64> {
             .as_millis()
             .min(u64::MAX as u128) as u64
     })
-}
-
-/// How the temporary HTTP server is configured: where it listens, what it
-/// serves, and what it serves it wearing.
-///
-/// Everything web-specific lives here rather than on the shared frontend
-/// context, so a TUI-only build never has to know these concepts exist.
-#[derive(Debug, Clone)]
-pub struct ServeOptions {
-    pub host: IpAddr,
-    pub port: u16,
-    /// What answers the paths the API does not claim. Defaults to the SPA
-    /// embedded in the binary; point it at a directory to run a different
-    /// frontend entirely.
-    pub assets: Arc<dyn WebAssetProvider>,
-    /// A user stylesheet, served at `/api/v1/theme.css`.
-    pub theme: Option<Theme>,
-}
-
-impl ServeOptions {
-    /// Listen on `host:port`, serving the embedded SPA with no user theme.
-    pub fn new(host: IpAddr, port: u16) -> Self {
-        Self {
-            host,
-            port,
-            ..Self::default()
-        }
-    }
-
-    /// Serve a frontend from `root` instead of the embedded SPA.
-    pub fn with_frontend_dir(mut self, root: impl Into<PathBuf>) -> Self {
-        self.assets = Arc::new(FilesystemAssets::new(root));
-        self
-    }
-
-    pub fn with_theme(mut self, theme: Option<Theme>) -> Self {
-        self.theme = theme;
-        self
-    }
-
-    pub fn socket_addr(&self) -> SocketAddr {
-        SocketAddr::new(self.host, self.port)
-    }
-}
-
-impl Default for ServeOptions {
-    fn default() -> Self {
-        Self {
-            host: IpAddr::from([127, 0, 0, 1]),
-            port: 0,
-            #[allow(clippy::default_constructed_unit_structs)]
-            assets: Arc::new(EmbeddedAssets::default()),
-            theme: None,
-        }
-    }
 }
 
 pub struct BoundSession {
@@ -473,6 +252,10 @@ fn build_session_wiring(config: WebSessionConfig) -> Result<SessionWiring> {
 
     let mut router = Router::new()
         .route("/api/v1/session", get(get_session))
+        .route(
+            "/api/v1/assets/{session}/{id}",
+            get(image_routes::get_image),
+        )
         .route("/api/v1/session/export", get(get_session_export))
         .route("/api/v1/schema", get(get_schema))
         .route("/api/v1/save", post(post_save))
@@ -561,6 +344,10 @@ pub struct SessionResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "web-types", ts(optional))]
     pub rich: Option<RichAssets>,
+    /// Sources an offline export could not embed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "web-types", ts(optional = nullable))]
+    pub unembedded_images: Vec<crate::rich::ImageDiagnostic>,
     /// Milliseconds until the session is aborted, or `None` when unbounded.
     /// A duration rather than a timestamp so a client on a skewed clock (a
     /// phone on the LAN, say) still counts down correctly. The client displays
@@ -577,7 +364,12 @@ async fn get_session(State(state): State<SharedState>) -> impl IntoResponse {
 }
 
 async fn get_session_export(State(state): State<SharedState>) -> impl IntoResponse {
-    let payload = build_session(&state).await;
+    let mut payload = build_session(&state).await;
+    if let Some(rich) = &mut payload.rich {
+        inline_assets(rich, |id| state.asset_provider.declared_image(id));
+    }
+    payload.unembedded_images =
+        crate::rich::images::export_diagnostics(&payload.ui_ast, payload.rich.as_ref());
     (
         [(
             header::CONTENT_DISPOSITION,
@@ -598,6 +390,7 @@ async fn build_session(state: &SharedState) -> SessionResponse {
         formats: state.formats.iter().map(|f| f.to_string()).collect(),
         layout: (*state.layout).clone(),
         rich: state.rich.clone(),
+        unembedded_images: Vec::new(),
         expires_in_ms: remaining_ms(state.deadline),
         draft_restored: state.draft.as_ref().is_some_and(|draft| draft.restored),
     }

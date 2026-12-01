@@ -33,10 +33,14 @@ pub fn deadline_from_seconds(seconds: Option<u64>) -> Option<Duration> {
 /// Configure the frontend and publish its completed value to the session destinations.
 pub(crate) fn run(
     session: super::SessionBundle,
-    frontend: schemaui::FrontendOptions,
     timeout: Option<u64>,
+    run_frontend: impl FnOnce(
+        schemaui::SchemaUI,
+        schemaui::rich::ImageOptions,
+    ) -> Result<SessionOutcome>,
 ) -> Result<()> {
     let super::SessionBundle {
+        images,
         schema,
         defaults,
         title,
@@ -61,7 +65,7 @@ pub(crate) fn run(
     if let Some(draft) = draft {
         ui = ui.with_draft(draft);
     }
-    finish(ui.run(frontend)?, output, archive)
+    finish(run_frontend(ui, images)?, output, archive)
 }
 
 /// Apply a finished session to the process: write the value, or exit.

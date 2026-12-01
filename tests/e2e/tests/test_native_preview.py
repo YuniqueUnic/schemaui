@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+import errno
 import json
 import os
 from pathlib import Path
@@ -79,14 +80,22 @@ def terminal(binary, work):
                 if os.waitstatus_to_exitcode(status) != 0:
                     raise AssertionError(f"TUI exited with status {status}")
                 break
-            time.sleep(0.01)
+            if select.select([fd], [], [], 0.02)[0]:
+                try:
+                    os.read(fd, 131072)
+                except OSError as error:
+                    if error.errno != errno.EIO:  # Linux signals terminal EOF with EIO.
+                        raise
         if pid:
             raise AssertionError("TUI did not exit after saving")
     finally:
-        if pid:
-            os.kill(pid, signal.SIGTERM)
-            os.waitpid(pid, 0)
+        # Release the master first. macOS can hold the exiting child in tty
+        # teardown as long as the parent retains unread terminal output.
         os.close(fd)
+        if pid:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
+            os.waitpid(pid, 0)
 
 
 def frames(stream):
@@ -115,7 +124,7 @@ def frames(stream):
 
 
 @contextlib.contextmanager
-def preview_session(svg):
+def preview_session(content, asset=None):
     binary = Path(os.environ.get("SCHEMAUI_BIN", "target/debug/schemaui")).resolve()
     schema = {
         "type": "object",
@@ -123,12 +132,14 @@ def preview_session(svg):
             "notes": {
                 "type": "string",
                 "title": "Preview journey",
-                "x-content": {"type": "svg", "source": svg},
+                "x-content": content,
             }
         },
     }
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        if asset is not None:
+            (work / asset.name).write_bytes(asset.read_bytes())
         (work / "schema.json").write_text(json.dumps(schema))
         (work / "config.json").write_text('{"notes":"original"}')
         with terminal(binary, work) as (press, receive, resize):
@@ -144,7 +155,7 @@ class NativePreviewJourney(unittest.TestCase):
             '<rect width="320" height="120" fill="#336699"/>'
             '<circle cx="55" cy="55" r="33" fill="#ffbb22"/></svg>'
         )
-        with preview_session(svg) as (press, receive, resize):
+        with preview_session({"type": "svg", "source": svg}) as (press, receive, resize):
             receive(lambda data: b"Preview journey" in data)
             press(b"\x10ii\x1b[C")
             resize(31, 91)
@@ -179,23 +190,48 @@ class NativePreviewJourney(unittest.TestCase):
             press(b"\x13\x11")
             receive(lambda data: b"\x1b[?1049l" in data)
 
-    def test_a_failed_preview_keeps_its_source_through_a_retry_and_save(self):
-        source = "<svg><g></svg>"
-        with preview_session(source) as (press, receive, _):
+    def test_bitmap_pixels_and_source_survive_navigation(self):
+        asset = Path(__file__).resolve().parents[3] / "examples/rich-content-images/bars.png"
+        content = {"type": "image", "src": asset.name, "alt": "Seven green bars"}
+        with preview_session(content, asset) as (press, receive, resize):
             receive(lambda data: b"Preview journey" in data)
             press(b"\x10")
-            failed = receive(
-                lambda data: b"Preview failed:" in data and source.encode() in data
-            )
-            self.assertFalse(list(frames(failed)))
+            receive(lambda data: any(bytes([24, 116, 91]) in pixels for _, pixels in frames(data)))
+            press(b"i\x1b[C")
+            resize(22, 62)
+            receive(lambda data: b"zoom" in data and any(frames(data)))
             press(b"s")
-            receive(lambda data: b"read-only" in data)
+            # Ratatui may position each word independently on a terminal diff.
+            receive(lambda data: all(word in data for word in [b"Seven", b"green", b"bars.png"]))
             press(b"s")
-            receive(lambda data: b"Preview failed:" in data)
+            receive(lambda data: any(frames(data)))
             press(b"\x1b")
             receive(lambda data: b"Preview journey" in data)
             press(b"\x13\x11")
             receive(lambda data: b"\x1b[?1049l" in data)
+
+    def test_unavailable_previews_keep_their_source_through_a_retry_and_save(self):
+        svg = "<svg><g></svg>"
+        remote = "https://example.invalid/chart.png"
+        for content, source, marker in [
+            ({"type": "svg", "source": svg}, svg, b"Preview failed:"),
+            ({"type": "image", "src": remote, "alt": "Chart"}, remote, b"images are off"),
+        ]:
+            with self.subTest(content=content["type"]), preview_session(content) as (press, receive, _):
+                receive(lambda data: b"Preview journey" in data)
+                press(b"\x10")
+                fallback = receive(lambda data: marker in data and source.encode() in data)
+                self.assertFalse(list(frames(fallback)))
+                if content["type"] == "image":
+                    self.assertNotIn(b"Preview failed:", fallback)
+                press(b"s")
+                receive(lambda data: b"read-only" in data)
+                press(b"s")
+                receive(lambda data: marker in data)
+                press(b"\x1b")
+                receive(lambda data: b"Preview journey" in data)
+                press(b"\x13\x11")
+                receive(lambda data: b"\x1b[?1049l" in data)
 
 
 if __name__ == "__main__":

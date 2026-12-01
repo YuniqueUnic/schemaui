@@ -73,6 +73,20 @@ jobs:
           git diff -- README.md README.ZH.md
           git diff --exit-code -- README.md README.ZH.md
 
+  public-image-fetch:
+    name: Public image fetch (network)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Resolve the pinned public screenshot through the image opt-in
+        run: cargo test --locked -p schemaui --features web,rich tests::rich::images_tests::opted_in_public_image_matches_repository_fixture -- --ignored --exact
+
   web-journeys:
     name: Browser journeys with the embedded CLI
     runs-on: ubuntu-latest

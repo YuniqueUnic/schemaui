@@ -15,7 +15,7 @@ pub(crate) fn preview_lines(content: &RichContent, width: u16, limit: usize) -> 
         ),
         Style::default().fg(Color::Cyan),
     ))];
-    let source = wrap_preserving_spaces(content.source(), width.max(1) as usize);
+    let source = wrap_preserving_spaces(&content.display_source(), width.max(1) as usize);
     let truncated = source.len() > limit;
     lines.extend(
         source

@@ -3,6 +3,7 @@ use serde_json::Value;
 
 #[derive(Debug)]
 pub struct SessionBundle {
+    pub images: schemaui::rich::ImageOptions,
     pub schema: Value,
     pub defaults: Option<Value>,
     pub title: Option<String>,

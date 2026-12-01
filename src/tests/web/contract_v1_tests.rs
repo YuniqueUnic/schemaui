@@ -292,3 +292,51 @@ fn preview_of_an_unknown_format_is_a_client_error_with_a_message() {
         );
     });
 }
+
+#[cfg(all(feature = "rich", not(target_arch = "wasm32")))]
+#[test]
+fn cached_images_belong_to_the_session_that_declared_them() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let chart = include_bytes!("../../../examples/rich-content-images/line.png");
+    let configure = move |_: SchemaUI| {
+        let src = format!("data:image/png;base64,{}", STANDARD.encode(chart));
+        SchemaUI::from_schema(json!({"type":"object","properties":{"port":{
+            "type":"integer", "x-content":{"type":"image","src":src,"alt":"Line chart"}
+        }}}))
+    };
+    let path = |agent: &Agent, base_url: &str| {
+        let session = get_json(agent, &format!("{base_url}/api/v1/session"));
+        session["rich"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()["data"]["value"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    with_configured_session(configure, |agent, first| {
+        let own_url = path(agent, first);
+        let mut response = agent.get(format!("{first}{own_url}")).call().unwrap();
+        assert_eq!(
+            response.headers()["cache-control"],
+            "private, max-age=86400, immutable"
+        );
+        assert_eq!(response.headers()["content-type"], "image/png");
+        assert_eq!(response.body_mut().read_to_vec().unwrap().as_slice(), chart);
+        let (prefix, id) = own_url.rsplit_once('/').unwrap();
+        with_configured_session(configure, |other_agent, second| {
+            let other_url = path(other_agent, second);
+            assert_eq!(other_url.rsplit_once('/').unwrap().1, id);
+            assert_ne!(other_url, own_url);
+            for url in [
+                format!("{first}{other_url}"),
+                format!("{second}{own_url}"),
+                format!("{first}{prefix}/unknown"),
+            ] {
+                assert_eq!(agent.get(url).call().unwrap().status().as_u16(), 404);
+            }
+        });
+    });
+}

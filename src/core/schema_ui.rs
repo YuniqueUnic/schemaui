@@ -274,6 +274,16 @@ impl SchemaUI {
         self.run_with_frontend(WebFrontend { serve })
     }
 
+    /// Run a Web session with explicit image source permissions.
+    #[cfg(feature = "web")]
+    pub fn run_web_with_images(
+        self,
+        serve: WebServeOptions,
+        images: crate::rich::ImageOptions,
+    ) -> Result<SessionOutcome> {
+        WebFrontend { serve }.run_with_images(self.into_frontend_context()?, images)
+    }
+
     /// Run in Web mode from an existing async runtime.
     #[cfg(feature = "web")]
     pub async fn run_web_async(self, serve: WebServeOptions) -> Result<SessionOutcome> {

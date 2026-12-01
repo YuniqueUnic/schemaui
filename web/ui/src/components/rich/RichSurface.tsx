@@ -3,7 +3,8 @@ import { useTheme } from "../../theme";
 import { useI18n } from "../../i18n";
 import { useRichAssets } from "./RichAssetsProvider";
 import { useHoverPreview } from "./HoverPreviewLayer";
-import type { RenderedSvg, RichContent } from "../../types";
+import { richSource } from "../../lib/richId";
+import type { RenderedSvg, RichContent, RichAsset } from "../../types";
 
 /**
  * How much room a figure gets, and how it is allowed to use it:
@@ -15,7 +16,7 @@ import type { RenderedSvg, RichContent } from "../../types";
  *   it is given (up *and* down) instead of sitting at its intrinsic size.
  *
  * The hover layer's floating enlargement lives in HoverPreviewLayer, which
- * stages a `DiagramStage` directly.
+ * stages a `FigureStage` directly.
  */
 export type RichVariant = "mini" | "thumb" | "block" | "viewer";
 
@@ -24,19 +25,23 @@ export type RichVariant = "mini" | "thumb" | "block" | "viewer";
  * asset resolved from the session map or a diagram rendered on the fly (the
  * Mermaid editor's preview). `content` is the declared source when there is
  * one; it powers the viewer's copy/download. This descriptor is the whole
- * global interaction contract: anything that can hand one to `DiagramStage`
+ * global interaction contract: anything that can hand one to `FigureStage`
  * gets the same hover-to-enlarge and click-to-view behaviour.
  */
+type FigureMedia =
+  | { kind: "svg"; svg: RenderedSvg }
+  | { kind: "image"; url: string; mime: string; width: number; height: number };
+
 export interface FigureDescriptor {
-  svg: RenderedSvg;
+  media: FigureMedia;
   /** Names the figure in the fullscreen viewer and its aria-label. */
   title?: string;
   content?: RichContent;
 }
 
 /** Rendered SVG fitted into a box the caller sizes. */
-export function DiagramStage({
-  svg,
+export function FigureStage({
+  media,
   label,
   fit = "contain",
   className,
@@ -44,7 +49,7 @@ export function DiagramStage({
   figure,
   interaction = "full",
 }: {
-  svg: RenderedSvg;
+  media: FigureMedia;
   label: string;
   /** `fill` lets the drawing scale up to the box; `contain` only shrinks. */
   fit?: "fill" | "contain";
@@ -72,26 +77,14 @@ export function DiagramStage({
   const frameClass = `flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden ${
     bare ? "" : "rounded-md border border-border/60 bg-background p-2"
   } ${fitClass}`;
-  if (!figure) {
-    return (
-      <div
-        role="img"
-        aria-label={label}
-        className={`${frameClass} ${className ?? ""}`}
-        dangerouslySetInnerHTML={{ __html: svg.body }}
-      />
-    );
-  }
-  return (
-    <FigureInteractions figure={figure} mode={interaction === "full" ? "full" : "hover"} className={className}>
-      <div
-        role="img"
-        aria-label={label}
-        className={frameClass}
-        dangerouslySetInnerHTML={{ __html: svg.body }}
-      />
-    </FigureInteractions>
-  );
+  const classes = `${frameClass} ${figure ? "" : className ?? ""}`;
+  const picture = media.kind === "image"
+    ? <div className={classes}><img src={media.url} alt={label} width={media.width} height={media.height}
+        className={fit === "fill" ? "h-full w-full object-contain" : "max-h-full max-w-full object-contain"} /></div>
+    : <div role="img" aria-label={label} className={classes} dangerouslySetInnerHTML={{ __html: media.svg.body }} />;
+  return figure
+    ? <FigureInteractions figure={figure} mode={interaction} className={className}>{picture}</FigureInteractions>
+    : picture;
 }
 
 /**
@@ -125,14 +118,17 @@ export function RichSurface({
 }) {
   const { resolve } = useRichAssets();
   const { theme } = useTheme();
-  const asset = resolve(content.type, content.source);
+  const asset = resolve(content.type, richSource(content));
 
   if (!asset) {
-    if (variant === "mini") return null;
+    if (variant === "mini" && content.type !== "image") return null;
     return <SourceFallback content={content} variant={variant} />;
   }
   if (asset.kind === "failed") {
-    if (variant === "mini") return null;
+    if (content.type === "image" && asset.image_error?.kind === "remote_disabled") {
+      return <SourceFallback content={content} variant={variant} remoteDisabled />;
+    }
+    if (variant === "mini" && content.type !== "image") return null;
     return (
       <div
         className={`space-y-1.5 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 ${
@@ -158,32 +154,33 @@ export function RichSurface({
     );
   }
 
-  const svg = theme === "dark" && asset.kind === "diagram"
-    ? asset.dark
-    : asset.kind === "diagram"
-    ? asset.light
-    : asset.svg;
-  const label = title ?? content.type;
-  const figure: FigureDescriptor = { svg, title: label, content };
+  const media = asset.kind === "image" ? imageMedia(asset) : {
+    kind: "svg" as const,
+    svg: asset.kind === "diagram" ? (theme === "dark" ? asset.dark : asset.light) : asset.svg,
+  };
+  if (!media) return <SourceFallback content={content} variant={variant} />;
+  const label = content.type === "image" ? content.alt : title ?? content.type;
+  const figure: FigureDescriptor = { media, title: label, content };
+  return <VariantStage media={media} variant={variant} label={label} figure={interactive ? figure : undefined} />;
+}
 
-  return (
-    <VariantStage
-      svg={svg}
-      variant={variant}
-      label={label}
-      figure={interactive ? figure : undefined}
-    />
-  );
+function imageMedia(asset: Extract<RichAsset, { kind: "image" }>): FigureMedia | null {
+  const { mime, width, height, data } = asset;
+  if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mime)) return null;
+  const valid = data.kind === "url"
+    ? /^\/api\/v1\/assets\/[0-9a-f]{32}\/[0-9a-f]{16}$/.test(data.value)
+    : data.kind === "inline" && data.value.startsWith(`data:${mime};base64,`);
+  return valid ? { kind: "image", url: data.value, mime, width, height } : null;
 }
 
 /** The box each variant draws into; the drawing fits inside it. */
 function VariantStage({
-  svg,
+  media,
   variant,
   label,
   figure,
 }: {
-  svg: RenderedSvg;
+  media: FigureMedia;
   variant: RichVariant;
   label: string;
   figure?: FigureDescriptor;
@@ -193,8 +190,8 @@ function VariantStage({
     // fit, drops the frame, and keeps only the hover enlargement.
     case "mini":
       return (
-        <DiagramStage
-          svg={svg}
+        <FigureStage
+          media={media}
           label={label}
           fit="contain"
           bare
@@ -205,8 +202,8 @@ function VariantStage({
       );
     case "thumb":
       return (
-        <DiagramStage
-          svg={svg}
+        <FigureStage
+          media={media}
           label={label}
           fit="contain"
           className="h-20 w-40"
@@ -215,8 +212,8 @@ function VariantStage({
       );
     case "block":
       return (
-        <DiagramStage
-          svg={svg}
+        <FigureStage
+          media={media}
           label={label}
           fit="fill"
           className="h-64 w-full"
@@ -225,13 +222,13 @@ function VariantStage({
       );
     case "viewer":
       return (
-        <DiagramStage svg={svg} label={label} fit="fill" className="h-full w-full min-h-0" />
+        <FigureStage media={media} label={label} fit="fill" className="h-full w-full min-h-0" />
       );
   }
 }
 
 /**
- * The interactions every visible figure shares, mounted by `DiagramStage`
+ * The interactions every visible figure shares, mounted by `FigureStage`
  * itself: hover enlarges, click opens the fullscreen viewer, keyboard does
  * both. Progressive by construction — the contexts default to no-ops, so a
  * figure rendered outside a provider (a test, a future surface) is a plain
@@ -245,13 +242,14 @@ function FigureInteractions({
 }: {
   figure: FigureDescriptor;
   mode: "hover" | "full";
-  /** Sizing from the caller — see DiagramStage's note on outer sizing. */
+  /** Sizing from the caller — see FigureStage's note on outer sizing. */
   className?: string;
   children: React.ReactNode;
 }) {
   const { t } = useI18n();
   const hover = useHoverPreview();
   const overlay = useOverlaySafe();
+  const canOpen = mode === "full" && Boolean(overlay);
   const openViewer = () =>
     overlay?.open({
       title: figure.title ?? t("Figure"),
@@ -267,13 +265,18 @@ function FigureInteractions({
       onMouseLeave={() => hover.hide()}
       onFocus={(event) => hover.show(figure, event.currentTarget.getBoundingClientRect())}
       onBlur={() => hover.hide()}
-      onClick={mode === "full" ? openViewer : undefined}
+      role={canOpen ? "button" : undefined}
+      aria-label={canOpen ? figure.title ?? t("Figure") : undefined}
+      aria-haspopup={canOpen ? "dialog" : undefined}
+      onClick={canOpen ? openViewer : undefined}
       onKeyDown={(event) => {
-        if (mode === "full" && (event.key === "Enter" || event.key === " ")) {
+        if (canOpen && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          event.stopPropagation();
           openViewer();
         }
       }}
-      tabIndex={mode === "full" && overlay ? 0 : undefined}
+      tabIndex={canOpen ? 0 : undefined}
     >
       {children}
     </span>
@@ -288,17 +291,23 @@ export function FigureViewer({ figure }: { figure: FigureDescriptor }) {
   // a figure with no session asset — the editor's on-the-fly preview — shows
   // the svg snapshot it was opened with.
   const asset = figure.content
-    ? resolve(figure.content.type, figure.content.source)
+    ? resolve(figure.content.type, richSource(figure.content))
     : undefined;
   const live = asset && asset.kind !== "failed";
-  const source = figure.content?.source;
+  const source = figure.content ? richSource(figure.content) : undefined;
+  const interned = figure.content?.type === "image" && source?.startsWith("embedded:");
+  const copySource = interned
+    ? figure.media.kind === "svg"
+      ? figure.media.svg.body
+      : figure.media.url.startsWith("data:") ? figure.media.url : undefined
+    : source;
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="min-h-0 flex-1">
         {live && figure.content
           ? <RichSurface content={figure.content} variant="viewer" interactive={false} />
-          : <DiagramStage
-            svg={figure.svg}
+          : <FigureStage
+            media={figure.media}
             label={figure.title ?? t("Figure")}
             fit="fill"
             className="h-full w-full min-h-0"
@@ -307,19 +316,19 @@ export function FigureViewer({ figure }: { figure: FigureDescriptor }) {
       {source !== undefined && (
         <details className="shrink-0">
           <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
-            {t("Mermaid / SVG source")}
+            {t(figure.content?.type === "image" ? "Image source" : "Mermaid / SVG source")}
           </summary>
           <pre className="mt-2 max-h-32 overflow-auto rounded-md bg-muted p-2 text-xs">
-            {source}
+            {figure.content?.type === "image" && /^(data:|embedded:)/i.test(source) ? t("Embedded image") : source}
           </pre>
         </details>
       )}
       <div className="flex shrink-0 gap-2">
-        {source !== undefined && (
+        {copySource !== undefined && (
           <button
             type="button"
             className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
-            onClick={() => navigator.clipboard.writeText(source)}
+            onClick={() => navigator.clipboard.writeText(copySource)}
           >
             {t("Copy source")}
           </button>
@@ -328,20 +337,24 @@ export function FigureViewer({ figure }: { figure: FigureDescriptor }) {
           type="button"
           className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
           onClick={() => {
-            const body = live && asset && (asset.kind === "diagram" || asset.kind === "svg")
-              ? asset.kind === "diagram" ? asset.light.body : asset.svg.body
-              : figure.svg.body;
-            const url = URL.createObjectURL(
-              new Blob([body], { type: "image/svg+xml" }),
-            );
             const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = "figure.svg";
-            anchor.click();
-            URL.revokeObjectURL(url);
+            if (figure.media.kind === "image") {
+              anchor.href = figure.media.url;
+              anchor.download = "figure." + figure.media.mime.slice("image/".length);
+              anchor.click();
+            } else {
+              const body = live && asset && (asset.kind === "diagram" || asset.kind === "svg")
+                ? asset.kind === "diagram" ? asset.light.body : asset.svg.body
+                : figure.media.svg.body;
+              const url = URL.createObjectURL(new Blob([body], { type: "image/svg+xml" }));
+              anchor.href = url;
+              anchor.download = "figure.svg";
+              anchor.click();
+              URL.revokeObjectURL(url);
+            }
           }}
         >
-          {t("Download SVG")}
+          {t(figure.media.kind === "image" ? "Download image" : "Download SVG")}
         </button>
       </div>
     </div>
@@ -361,10 +374,23 @@ function FailedMessage({ message }: { message: string }) {
 function SourceFallback({
   content,
   variant,
+  remoteDisabled = false,
 }: {
   content: RichContent;
   variant: RichVariant;
+  remoteDisabled?: boolean;
 }) {
+  const { t } = useI18n();
+  if (content.type === "image") {
+    const { alt, src } = content;
+    return <div className="min-w-0 break-words text-xs text-muted-foreground">
+      {remoteDisabled && variant !== "mini" && <span className="block">{t("Remote images are off")}</span>}
+      <span>{alt}</span>{" "}
+      {variant !== "mini" && /^https?:\/\//i.test(src)
+        ? <a href={src} target="_blank" rel="noopener noreferrer" className="underline">{src}</a>
+        : <code>{/^(data:|embedded:)/i.test(src) ? t("Embedded image") : src}</code>}
+    </div>;
+  }
   return (
     <pre
       className={`overflow-auto rounded-md bg-muted p-2 font-mono text-xs text-muted-foreground ${

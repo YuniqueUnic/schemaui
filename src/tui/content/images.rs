@@ -38,12 +38,18 @@ const KITTY_VIEWPORT_EDGE: u16 = 297;
 
 pub(crate) struct ContentRenderer {
     output: Result<GraphicsOutput, String>,
+    images: crate::rich::ImageOptions,
     worker: Option<Result<ImageWorker, String>>,
 }
 
 impl ContentRenderer {
-    pub fn new(protocol: ImageProtocol, cell_size: Option<ImageCellSize>) -> Self {
+    pub fn new(
+        protocol: ImageProtocol,
+        cell_size: Option<ImageCellSize>,
+        images: crate::rich::ImageOptions,
+    ) -> Self {
         Self {
+            images,
             output: GraphicsOutput::detect(protocol, cell_size),
             worker: None,
         }
@@ -69,7 +75,7 @@ impl ContentRenderer {
         output.cell_size().map_err(PreviewReason::Unsupported)?;
         let worker = self
             .worker
-            .get_or_insert_with(ImageWorker::new)
+            .get_or_insert_with(|| ImageWorker::new(self.images.clone()))
             .as_ref()
             .map_err(|error| PreviewReason::Failed(error.clone()))?
             .client();
@@ -109,7 +115,7 @@ enum ImageState {
         previous: Option<EncodedFrame>,
     },
     Ready(EncodedFrame),
-    Failed(String),
+    Failed(PreviewReason),
 }
 
 pub(crate) struct ImagePreview {
@@ -190,10 +196,10 @@ impl ImagePreview {
             } else {
                 self.suspend();
                 self.deferred.clear();
-                self.state = ImageState::Failed(
+                self.state = ImageState::Failed(PreviewReason::Failed(
                     "Too many viewport actions before image dimensions were ready; reopen the preview"
                         .into(),
-                );
+                ));
             }
         }
     }
@@ -237,7 +243,12 @@ impl ImagePreview {
         }
     }
 
-    pub fn poll(&mut self, screen: Rect, area: Rect, layer: ViewerLayer) -> Result<(), String> {
+    pub(super) fn poll(
+        &mut self,
+        screen: Rect,
+        area: Rect,
+        layer: ViewerLayer,
+    ) -> Result<(), PreviewReason> {
         let geometry = self.output.cell_size().and_then(|cell| {
             self.bounded_viewport(area.inner(Margin::new(1, 1)), cell)
                 .map(|viewport| (viewport, cell))
@@ -246,7 +257,7 @@ impl ImagePreview {
             Ok(geometry) => geometry,
             Err(error) => {
                 self.suspend();
-                return Err(error);
+                return Err(PreviewReason::Failed(error));
             }
         };
         if viewport.is_empty() {

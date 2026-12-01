@@ -36,8 +36,10 @@ pub(crate) enum ViewerLayer {
     Covered,
 }
 
+#[derive(Clone)]
 pub(super) enum PreviewReason {
     Unsupported(String),
+    #[cfg(all(feature = "tui-images", not(target_arch = "wasm32")))]
     Failed(String),
 }
 
@@ -192,7 +194,10 @@ impl ContentViewer {
 
     fn source_lines(&self, area: Rect) -> Vec<String> {
         self.items.get(self.selected).map_or_else(Vec::new, |item| {
-            wrap_preserving_spaces(item.content.source(), usize::from(area.width.max(1)))
+            wrap_preserving_spaces(
+                &item.content.display_source(),
+                usize::from(area.width.max(1)),
+            )
         })
     }
 
@@ -244,7 +249,7 @@ impl ContentViewer {
                 Ok(()) => return preview.pending(),
                 Err(error) => {
                     self.mode = ContentMode::Unavailable {
-                        reason: PreviewReason::Failed(error),
+                        reason: error,
                         scroll: *source_scroll,
                     }
                 }
@@ -281,6 +286,7 @@ impl ContentViewer {
                 PreviewReason::Unsupported(message) => {
                     (message.clone(), Color::Cyan, Some(*scroll))
                 }
+                #[cfg(all(feature = "tui-images", not(target_arch = "wasm32")))]
                 PreviewReason::Failed(error) => (
                     format!("Preview failed: {error} · showing source"),
                     Color::Red,

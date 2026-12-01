@@ -1,5 +1,9 @@
 import type { RichContent, RichContentId } from "../types";
 
+export function richSource(content: RichContent): string {
+  return content.type === "image" ? content.src : content.source;
+}
+
 /**
  * Content addressing, mirroring `src/rich/id.rs` byte for byte.
  *

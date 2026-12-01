@@ -514,6 +514,13 @@ management and validation can map errors back precisely.
 
 ### Terminal controls and rich content
 
+Use `{"type":"image","src":"./chart.png","alt":"Latency over the past week"}` in
+a field's `x-content` or a radio or select option's `content`. The browser shows
+a thumbnail that opens in the figure viewer. Ctrl+P opens the terminal preview.
+Image paths start beside the schema file, and HTTPS images require
+`--allow-remote-images`. Exported Web snapshots embed their image bytes.
+[Image formats and limits](docs/en/control-hints.md#x-content)
+
 The TUI consumes the same typed UI AST hints as the Web frontend:
 
 - `x-control: "textarea"` and `"mermaid"`: Enter inserts a newline; Up/Down move

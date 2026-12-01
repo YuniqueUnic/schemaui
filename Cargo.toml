@@ -36,8 +36,8 @@ full = ["all_formats", "tui-images", "web", "wasm", "mermaid"]
 tui = ["dep:crossterm", "dep:ratatui", "dep:unicode-width"]
 # Native SVG rasterisation and pixel graphics protocols. Source viewing
 # remains available with the lightweight `tui` feature alone.
-tui-images = ["tui", "rich", "dep:ratatui-image", "dep:image", "dep:resvg"]
-web = ["dep:include_dir", "dep:axum", "dep:tokio"]
+tui-images = ["tui", "rich", "dep:ratatui-image", "dep:resvg"]
+web = ["dep:include_dir", "dep:axum", "dep:tokio", "dep:getrandom"]
 web-types = ["dep:ts-rs"]
 # Exposes `wasm_core`, the pure orchestration layer the `schemaui-wasm` crate
 # binds to JS. No new dependencies: it is a visibility marker, the same role
@@ -51,7 +51,7 @@ toml = ["dep:toml"]
 
 # Sanitised rich content for schema-authored figures and prose (raw SVG,
 # markdown). Diagram rendering builds on it.
-rich = ["dep:quick-xml", "dep:pulldown-cmark", "dep:ammonia"]
+rich = ["dep:quick-xml", "dep:pulldown-cmark", "dep:ammonia", "dep:image", "dep:base64", "dep:data-url", "dep:cap-std", "dep:url", "dep:ureq"]
 # Mermaid diagram rendering, delivered as pre-rendered SVG assets. Opt-in:
 # the renderer is by far the heaviest dependency in the tree.
 mermaid = ["rich", "dep:mermaid-rs-renderer"]
@@ -90,6 +90,9 @@ serde-saphyr = { version = "2.2", default-features = false, features = ["deseria
 toml = { version = "1", optional = true }
 
 # For rich content (feature `rich` / `mermaid`)
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"], optional = true }
+base64 = { version = "0.22", optional = true }
+data-url = { version = "0.3", optional = true }
 quick-xml = { version = "0.42", optional = true }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"], optional = true }
 ammonia = { version = "4", optional = true }
@@ -98,8 +101,11 @@ ammonia = { version = "4", optional = true }
 mermaid-rs-renderer = { version = "0.3", default-features = false, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = { version = "0.3", optional = true }
 ratatui-image = { version = "11.1", default-features = false, features = ["crossterm"], optional = true }
-image = { version = "0.25.10", default-features = false, optional = true }
+cap-std = { version = "4", optional = true }
+url = { version = "2", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 # This registry fork includes upstream resvg #1238 and #1239 for cropped nested layers.
 resvg = { package = "schemaui-resvg", version = "=0.50.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts"], optional = true }
 

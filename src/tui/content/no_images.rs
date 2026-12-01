@@ -13,7 +13,7 @@ use super::{PreviewReason, ViewerLayer};
 pub(crate) struct ContentRenderer;
 
 impl ContentRenderer {
-    pub fn new(_: ImageProtocol, _: Option<ImageCellSize>) -> Self {
+    pub fn new(_: ImageProtocol, _: Option<ImageCellSize>, _: crate::rich::ImageOptions) -> Self {
         Self
     }
 
@@ -45,7 +45,7 @@ impl ImagePreview {
     pub fn description(&self) -> String {
         match *self {}
     }
-    pub fn poll(&mut self, _: Rect, _: Rect, _: ViewerLayer) -> Result<(), String> {
+    pub(super) fn poll(&mut self, _: Rect, _: Rect, _: ViewerLayer) -> Result<(), PreviewReason> {
         match *self {}
     }
     pub fn draw(&self, _: &mut Frame<'_>, _: Rect) {

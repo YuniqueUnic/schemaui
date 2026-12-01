@@ -1,11 +1,12 @@
 use std::{fs, path::PathBuf};
 
 use anyhow::Result;
+use schemaui::Theme;
 use schemaui::precompile::web::{
-    build_session_snapshot, write_session_snapshot_json, write_session_snapshot_ts_module,
+    build_session_snapshot_with_images, write_session_snapshot_json,
+    write_session_snapshot_ts_module,
 };
 use schemaui::web::session::ServeOptions as WebServeOptions;
-use schemaui::{FrontendOptions, Theme};
 
 use crate::cli::{WebCommand, WebSnapshotCommand};
 use crate::session::diagnostics::DiagnosticCollector;
@@ -22,7 +23,9 @@ pub fn run_cli(cmd: WebCommand) -> Result<()> {
         serve = serve.with_frontend_dir(dir);
     }
 
-    lifecycle::run(session, FrontendOptions::Web(serve), cmd.common.timeout)
+    lifecycle::run(session, cmd.common.timeout, |ui, images| {
+        ui.run_web_with_images(serve, images)
+    })
 }
 
 /// Read `--web-theme`, or carry on without one.
@@ -49,7 +52,11 @@ pub fn run_snapshot_cli(cmd: WebSnapshotCommand) -> Result<()> {
     let (schema, config) = load_inputs(&cmd.common, &mut diagnostics);
     diagnostics.into_result()?;
     let resolved = resolve_session_inputs(schema.document, config.document)?;
-    let mut snapshot = build_session_snapshot(&resolved.schema, resolved.defaults.as_ref())?;
+    let mut snapshot = build_session_snapshot_with_images(
+        &resolved.schema,
+        resolved.defaults.as_ref(),
+        &cmd.common.image_options(resolved.schema_directory),
+    )?;
     if let Some(title) = cmd.common.title {
         snapshot.title = Some(title);
     }
@@ -61,6 +68,7 @@ pub fn run_snapshot_cli(cmd: WebSnapshotCommand) -> Result<()> {
     let json_out = cmd.out_dir.join("session_snapshot.json");
     let ts_out = cmd.out_dir.join("session_snapshot.ts");
 
+    crate::session::diagnostics::report_unembedded_images(&snapshot.unembedded_images);
     write_session_snapshot_json(&snapshot, &json_out)?;
     write_session_snapshot_ts_module(&snapshot, &ts_out, &cmd.ts_export)?;
 

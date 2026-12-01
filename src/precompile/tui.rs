@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::io::DocumentFormat;
 use crate::precompile::{
-    TuiArtifacts, build_ui_artifact_bundle, build_ui_artifact_bundle_from_file, resolve_file_format,
+    TuiArtifacts, build_ui_artifact_bundle, build_ui_artifact_bundle_from_file,
 };
 use crate::tui::model::FormSchema;
 use crate::tui::state::LayoutNavModel;
@@ -81,7 +81,16 @@ pub fn generate_tui_artifacts_module_from_value(
     fn_name: &str,
 ) -> Result<()> {
     let (_ast, artifacts) = build_tui_artifacts(schema, defaults)?;
-    let json = serde_json::to_string_pretty(&artifacts)?;
+    write_tui_artifacts_module(&artifacts, out_module_path, fn_name)
+}
+
+/// Write the generated constructor for an already prepared TuiArtifacts.
+pub fn write_tui_artifacts_module(
+    artifacts: &TuiArtifacts,
+    out_module_path: &Path,
+    fn_name: &str,
+) -> Result<()> {
+    let json = serde_json::to_string_pretty(artifacts)?;
     let src = format!(
         "pub fn {fn_name}() -> schemaui::TuiArtifacts {{\n    serde_json::from_str::<schemaui::TuiArtifacts>({json:?}).expect(\"invalid TUI artifacts JSON\")\n}}\n",
     );
@@ -98,8 +107,8 @@ pub fn generate_tui_artifacts_module(
     out_module_path: &Path,
     fn_name: &str,
 ) -> Result<()> {
-    let (schema, defaults) = load_schema_and_defaults(schema_path, format, defaults_path)?;
-    generate_tui_artifacts_module_from_value(&schema, defaults.as_ref(), out_module_path, fn_name)
+    let (_, artifacts) = build_tui_artifacts_from_file(schema_path, format, defaults_path)?;
+    write_tui_artifacts_module(&artifacts, out_module_path, fn_name)
 }
 
 /// Generate a Rust module under OUT_DIR that exposes a constructor for
@@ -111,7 +120,16 @@ pub fn generate_tui_form_schema_module_from_value(
     fn_name: &str,
 ) -> Result<()> {
     let (_ast, form_schema) = build_tui_form_schema(schema, defaults)?;
-    let json = serde_json::to_string_pretty(&form_schema)?;
+    write_tui_form_schema_module(&form_schema, out_module_path, fn_name)
+}
+
+/// Write the generated constructor for an already prepared FormSchema.
+pub fn write_tui_form_schema_module(
+    form_schema: &FormSchema,
+    out_module_path: &Path,
+    fn_name: &str,
+) -> Result<()> {
+    let json = serde_json::to_string_pretty(form_schema)?;
     let src = format!(
         "pub fn {fn_name}() -> schemaui::FormSchema {{\n    serde_json::from_str::<schemaui::FormSchema>({json:?}).expect(\"invalid generated FormSchema JSON\")\n}}\n",
     );
@@ -137,8 +155,8 @@ pub fn generate_tui_form_schema_module(
     out_module_path: &Path,
     fn_name: &str,
 ) -> Result<()> {
-    let (schema, defaults) = load_schema_and_defaults(schema_path, format, defaults_path)?;
-    generate_tui_form_schema_module_from_value(&schema, defaults.as_ref(), out_module_path, fn_name)
+    let (_, form_schema) = build_tui_form_schema_from_file(schema_path, format, defaults_path)?;
+    write_tui_form_schema_module(&form_schema, out_module_path, fn_name)
 }
 
 /// Generate a Rust module under OUT_DIR that exposes a constructor for
@@ -150,7 +168,16 @@ pub fn generate_tui_layout_nav_module_from_value(
     fn_name: &str,
 ) -> Result<()> {
     let (_ast, layout_nav) = build_tui_layout_nav(schema, defaults)?;
-    let json = serde_json::to_string_pretty(&layout_nav)?;
+    write_tui_layout_nav_module(&layout_nav, out_module_path, fn_name)
+}
+
+/// Write the generated constructor for an already prepared LayoutNavModel.
+pub fn write_tui_layout_nav_module(
+    layout_nav: &LayoutNavModel,
+    out_module_path: &Path,
+    fn_name: &str,
+) -> Result<()> {
+    let json = serde_json::to_string_pretty(layout_nav)?;
     let src = format!(
         "pub fn {fn_name}() -> schemaui::LayoutNavModel {{\n    serde_json::from_str::<schemaui::LayoutNavModel>({json:?}).expect(\"invalid generated LayoutNavModel JSON\")\n}}\n",
     );
@@ -176,23 +203,6 @@ pub fn generate_tui_layout_nav_module(
     out_module_path: &Path,
     fn_name: &str,
 ) -> Result<()> {
-    let (schema, defaults) = load_schema_and_defaults(schema_path, format, defaults_path)?;
-    generate_tui_layout_nav_module_from_value(&schema, defaults.as_ref(), out_module_path, fn_name)
-}
-
-fn load_schema_and_defaults(
-    schema_path: &Path,
-    format: DocumentFormat,
-    defaults_path: Option<&Path>,
-) -> Result<(Value, Option<Value>)> {
-    let schema = std::fs::read_to_string(schema_path)?;
-    let schema = crate::parse_document_str(&schema, format)?;
-    let defaults = if let Some(path) = defaults_path {
-        let format = resolve_file_format(path, format, "defaults file")?;
-        let raw = std::fs::read_to_string(path)?;
-        Some(crate::parse_document_str(&raw, format)?)
-    } else {
-        None
-    };
-    Ok((schema, defaults))
+    let (_, layout_nav) = build_tui_layout_nav_from_file(schema_path, format, defaults_path)?;
+    write_tui_layout_nav_module(&layout_nav, out_module_path, fn_name)
 }
