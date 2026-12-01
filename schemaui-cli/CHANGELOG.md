@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [0.11.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-cli-v0.10.1...schemaui-cli-v0.11.0) - 2026-12-01
+
+
+
+
+### Features
+
+- **tui:** add rich controls and responsive native image previews ([#214](https://github.com/YuniqueUnic/schemaui/pull/214))([#214](https://github.com/YuniqueUnic/schemaui/pull/214), @YuniqueUnic)
+
+- **rich:** support image figures in fields and options ([#219](https://github.com/YuniqueUnic/schemaui/pull/219))([#219](https://github.com/YuniqueUnic/schemaui/pull/219), @YuniqueUnic)
+
+- **tui:** bind contextual keys to field and host commands ([#220](https://github.com/YuniqueUnic/schemaui/pull/220))([#220](https://github.com/YuniqueUnic/schemaui/pull/220), @YuniqueUnic)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+### Contributors
+
+- @YuniqueUnic
+
+
+
+
 ## [0.10.1](https://github.com/YuniqueUnic/schemaui/compare/schemaui-cli-v0.10.0...schemaui-cli-v0.10.1) - 2026-12-01
 
 

@@ -4,7 +4,7 @@ members = ["schemaui-cli", "schemaui-wasm"]
 [package]
 name = "schemaui"
 authors = ["unic <yuniqueunic@gmail.com>"]
-version = "0.17.1"
+version = "0.18.0"
 edition = "2024"
 build = "src/build.rs"
 keywords = ["tui", "schema", "configuration", "terminal", "cross-platform"]
