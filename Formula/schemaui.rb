@@ -1,8 +1,8 @@
 class Schemaui < Formula
   desc "Render JSON Schemas as TUIs and embedded web editors"
   homepage "https://github.com/YuniqueUnic/schemaui"
-  url "https://github.com/YuniqueUnic/schemaui/archive/refs/tags/schemaui-cli-v0.9.4.tar.gz"
-  sha256 "e4d83e398f9184b10ac1d65c1dda2b1071ae1409abf9484932371f2dc755a21b"
+  url "https://github.com/YuniqueUnic/schemaui/archive/refs/tags/schemaui-cli-v0.10.0.tar.gz"
+  sha256 "210e285ecddb4684b0fcff404d09626d359c7e3582362bd0c36618a1f51cdbe6"
   license "MIT OR Apache-2.0"
   head "https://github.com/YuniqueUnic/schemaui.git", branch: "main"
 
