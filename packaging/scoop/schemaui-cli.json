@@ -1,16 +1,16 @@
 {
-    "version": "0.10.0",
+    "version": "0.10.1",
     "description": "CLI wrapper for schemaui, rendering JSON Schemas as TUIs",
     "homepage": "https://github.com/YuniqueUnic/schemaui",
     "license": "MIT OR Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/YuniqueUnic/schemaui/releases/download/schemaui-cli-v0.10.0/schemaui-x86_64-pc-windows-msvc.zip",
-            "hash": "56f3dcbe26e7d877124d7e26348a2b9d43b04b90602ba8e18a9d199100aa8962"
+            "url": "https://github.com/YuniqueUnic/schemaui/releases/download/schemaui-cli-v0.10.1/schemaui-x86_64-pc-windows-msvc.zip",
+            "hash": "33fd1e0b4d56e581f151dcee6026514a9e7d4c81d0325c1cf05a07916e38c4d3"
         },
         "arm64": {
-            "url": "https://github.com/YuniqueUnic/schemaui/releases/download/schemaui-cli-v0.10.0/schemaui-aarch64-pc-windows-msvc.zip",
-            "hash": "f9827d01d89da4a95383cb6030174827a33989b3f235c600c08a51ae76ca00cb"
+            "url": "https://github.com/YuniqueUnic/schemaui/releases/download/schemaui-cli-v0.10.1/schemaui-aarch64-pc-windows-msvc.zip",
+            "hash": "b2a648402332a7615b12f9dea37ff1029525a06cbc9ef1e209c94afe8aff600d"
         }
     },
     "bin": "schemaui.exe",

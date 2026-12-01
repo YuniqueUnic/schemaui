@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+
+PackageIdentifier: YuniqueUnic.schemaui-cli
+PackageVersion: 0.10.1
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: schemaui.exe
+        PortableCommandAlias: schemaui
+    Commands:
+      - schemaui
+    InstallerUrl: https://github.com/YuniqueUnic/schemaui/releases/download/schemaui-cli-v0.10.1/schemaui-x86_64-pc-windows-msvc.zip
+    InstallerSha256: 33FD1E0B4D56E581F151DCEE6026514A9E7D4C81D0325C1CF05A07916E38C4D3
+  - Architecture: arm64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: schemaui.exe
+        PortableCommandAlias: schemaui
+    Commands:
+      - schemaui
+    InstallerUrl: https://github.com/YuniqueUnic/schemaui/releases/download/schemaui-cli-v0.10.1/schemaui-aarch64-pc-windows-msvc.zip
+    InstallerSha256: B2A648402332A7615B12F9DEA37FF1029525A06CBC9EF1E209C94AFE8AFF600D
+ManifestType: installer
+ManifestVersion: 1.12.0
