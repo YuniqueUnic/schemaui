@@ -2,8 +2,8 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, anyhow};
-use schemaui::{DocumentFormat, parse_document_str};
+use anyhow::{Context, Result};
+use schemaui::{DocumentFormat, parse_document_any};
 use serde_json::Value;
 
 #[derive(Debug)]
@@ -46,23 +46,9 @@ fn read_from_source(source: &InputSource) -> Result<String> {
 }
 
 fn parse_contents(contents: &str, format: DocumentFormat, label: &str) -> Result<Value> {
-    match parse_document_str(contents, format) {
-        Ok(value) => Ok(value),
-        Err(primary) => {
-            for candidate in DocumentFormat::available_formats() {
-                if candidate == format {
-                    continue;
-                }
-                if let Ok(value) = parse_document_str(contents, candidate) {
-                    return Ok(value);
-                }
-            }
-            Err(anyhow!(
-                "failed to parse {label}: tried {} (first error: {primary})",
-                DocumentFormat::format_list()
-            ))
-        }
-    }
+    parse_document_any(contents, format)
+        .map(|(value, _)| value)
+        .with_context(|| format!("failed to parse {label}"))
 }
 
 pub fn is_not_found(err: &anyhow::Error) -> bool {

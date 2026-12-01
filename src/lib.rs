@@ -27,8 +27,8 @@ pub use draft::{DraftStore, SessionDraft};
 pub use io::{
     DocumentFormat, DocumentFormatProbe,
     input::{
-        looks_like_json_schema, parse_document_auto, parse_document_str, schema_from_data_str,
-        schema_from_data_value, schema_with_defaults,
+        looks_like_json_schema, parse_document_any, parse_document_auto, parse_document_str,
+        schema_from_data_str, schema_from_data_value, schema_with_defaults,
     },
     output::{OutputDestination, OutputOptions},
 };

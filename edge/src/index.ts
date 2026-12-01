@@ -30,10 +30,8 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-/** wasm-bindgen turns a Rust `Result::Err` into a thrown JS *string* (see
- * `schemaui-wasm/src/lib.rs`), not an `Error` — handle both. */
 function errorResponse(err: unknown): Response {
-  const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
   return json({ error: message }, 400);
 }
 

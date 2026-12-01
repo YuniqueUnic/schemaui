@@ -16,9 +16,8 @@
 //! or TOML text directly — the same formats `schemaui-cli` accepts from a
 //! file.
 //!
-//! **Error handling.** Every function returns a `Result` that becomes a JS
-//! `Error` on failure. The caller checks with `try { … } catch (e) { … }`.
-//! There is no intermediate error type — the message string is the contract.
+//! **Error handling.** Each fallible export throws a JavaScript `Error` whose
+//! `message` includes the full cause of the failure.
 //!
 //! **Serialization.** All JSON goes through `serde_json::Value` → JS via
 //! `serde-wasm-bindgen`, which avoids double-encoding and keeps the types
@@ -42,13 +41,20 @@ pub fn start() {
     console_error_panic_hook::set_once();
 }
 
+fn js_error(error: impl std::fmt::Display) -> JsError {
+    JsError::new(&format!("{error:#}"))
+}
+
+fn from_js(value: JsValue, label: &str) -> Result<serde_json::Value, JsError> {
+    serde_wasm_bindgen::from_value(value)
+        .map_err(|error| JsError::new(&format!("invalid {label}: {error:#}")))
+}
+
 /// Serialize `value` the way JSON.parse would produce it: plain objects and
 /// arrays, not ES2015 `Map`s. See the module doc for why this matters.
-fn to_js(value: &impl Serialize) -> Result<JsValue, JsValue> {
+fn to_js(value: &impl Serialize) -> Result<JsValue, JsError> {
     let serializer = serde_wasm_bindgen::Serializer::json_compatible();
-    value
-        .serialize(&serializer)
-        .map_err(|e| JsValue::from_str(&e.to_string()))
+    value.serialize(&serializer).map_err(js_error)
 }
 
 /// Build a `UiAst` from a JSON Schema value and optional defaults.
@@ -67,19 +73,16 @@ fn to_js(value: &impl Serialize) -> Result<JsValue, JsValue> {
 /// # Errors
 /// Propagates schema-parse and UiAst-build errors as JS `Error`s.
 #[wasm_bindgen(js_name = buildUiAst)]
-pub fn build_ui_ast(schema: JsValue, defaults: JsValue) -> Result<JsValue, JsValue> {
-    let schema: serde_json::Value = serde_wasm_bindgen::from_value(schema)
-        .map_err(|e| JsValue::from_str(&format!("invalid schema: {e}")))?;
+pub fn build_ui_ast(schema: JsValue, defaults: JsValue) -> Result<JsValue, JsError> {
+    let schema = from_js(schema, "schema")?;
 
-    let defaults: serde_json::Value = if defaults.is_null() || defaults.is_undefined() {
+    let defaults = if defaults.is_null() || defaults.is_undefined() {
         serde_json::Value::Object(Default::default())
     } else {
-        serde_wasm_bindgen::from_value(defaults)
-            .map_err(|e| JsValue::from_str(&format!("invalid defaults: {e}")))?
+        from_js(defaults, "defaults")?
     };
 
-    let result = schemaui::wasm_core::build_ui_ast(schema, defaults)
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let result = schemaui::wasm_core::build_ui_ast(schema, defaults).map_err(js_error)?;
 
     to_js(&result)
 }
@@ -92,14 +95,11 @@ pub fn build_ui_ast(schema: JsValue, defaults: JsValue) -> Result<JsValue, JsVal
 /// # Errors
 /// Returns a JS `Error` when the schema itself is invalid.
 #[wasm_bindgen]
-pub fn validate(schema: JsValue, data: JsValue) -> Result<JsValue, JsValue> {
-    let schema: serde_json::Value = serde_wasm_bindgen::from_value(schema)
-        .map_err(|e| JsValue::from_str(&format!("invalid schema: {e}")))?;
-    let data: serde_json::Value = serde_wasm_bindgen::from_value(data)
-        .map_err(|e| JsValue::from_str(&format!("invalid data: {e}")))?;
+pub fn validate(schema: JsValue, data: JsValue) -> Result<JsValue, JsError> {
+    let schema = from_js(schema, "schema")?;
+    let data = from_js(data, "data")?;
 
-    let result = schemaui::wasm_core::validate(schema, data)
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let result = schemaui::wasm_core::validate(schema, data).map_err(js_error)?;
 
     to_js(&result)
 }
@@ -114,12 +114,10 @@ pub fn validate(schema: JsValue, data: JsValue) -> Result<JsValue, JsValue> {
 /// # Errors
 /// Returns a JS `Error` when serialization fails (e.g. TOML with null values).
 #[wasm_bindgen]
-pub fn render(data: JsValue, format: &str, pretty: bool) -> Result<JsValue, JsValue> {
-    let data: serde_json::Value = serde_wasm_bindgen::from_value(data)
-        .map_err(|e| JsValue::from_str(&format!("invalid data: {e}")))?;
+pub fn render(data: JsValue, format: &str, pretty: bool) -> Result<JsValue, JsError> {
+    let data = from_js(data, "data")?;
 
-    let result = schemaui::wasm_core::render(data, format, pretty)
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    let result = schemaui::wasm_core::render(data, format, pretty).map_err(js_error)?;
 
     to_js(&result)
 }
@@ -138,9 +136,8 @@ pub fn render(data: JsValue, format: &str, pretty: bool) -> Result<JsValue, JsVa
 /// column hint) when the source does not parse.
 #[cfg(feature = "mermaid")]
 #[wasm_bindgen(js_name = renderRich)]
-pub fn render_rich(kind: &str, source: &str, theme: &str) -> Result<JsValue, JsValue> {
-    let result = schemaui::wasm_core::render_rich(kind, source, theme)
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+pub fn render_rich(kind: &str, source: &str, theme: &str) -> Result<JsValue, JsError> {
+    let result = schemaui::wasm_core::render_rich(kind, source, theme).map_err(js_error)?;
     to_js(&result)
 }
 
@@ -155,11 +152,9 @@ pub fn render_rich(kind: &str, source: &str, theme: &str) -> Result<JsValue, JsV
 /// # Errors
 /// Returns a JS `Error` when deserialization fails.
 #[wasm_bindgen(js_name = schemaWithDefaults)]
-pub fn schema_with_defaults(schema: JsValue, data: JsValue) -> Result<JsValue, JsValue> {
-    let schema: serde_json::Value = serde_wasm_bindgen::from_value(schema)
-        .map_err(|e| JsValue::from_str(&format!("invalid schema: {e}")))?;
-    let data: serde_json::Value = serde_wasm_bindgen::from_value(data)
-        .map_err(|e| JsValue::from_str(&format!("invalid data: {e}")))?;
+pub fn schema_with_defaults(schema: JsValue, data: JsValue) -> Result<JsValue, JsError> {
+    let schema = from_js(schema, "schema")?;
+    let data = from_js(data, "data")?;
 
     let result = schemaui::wasm_core::schema_with_defaults(schema, data);
     to_js(&result)
@@ -174,9 +169,8 @@ pub fn schema_with_defaults(schema: JsValue, data: JsValue) -> Result<JsValue, J
 /// # Errors
 /// Returns a JS `Error` when deserialization fails.
 #[wasm_bindgen(js_name = schemaFromData)]
-pub fn schema_from_data(data: JsValue) -> Result<JsValue, JsValue> {
-    let data: serde_json::Value = serde_wasm_bindgen::from_value(data)
-        .map_err(|e| JsValue::from_str(&format!("invalid data: {e}")))?;
+pub fn schema_from_data(data: JsValue) -> Result<JsValue, JsError> {
+    let data = from_js(data, "data")?;
 
     let result = schemaui::wasm_core::schema_from_data(data);
     to_js(&result)
@@ -191,8 +185,7 @@ pub fn schema_from_data(data: JsValue) -> Result<JsValue, JsValue> {
 /// # Errors
 /// Returns a JS `Error` when `text` does not parse as any enabled format.
 #[wasm_bindgen(js_name = parseDocument)]
-pub fn parse_document(text: &str) -> Result<JsValue, JsValue> {
-    let result =
-        schemaui::wasm_core::parse_document(text).map_err(|e| JsValue::from_str(&e.to_string()))?;
+pub fn parse_document(text: &str) -> Result<JsValue, JsError> {
+    let result = schemaui::wasm_core::parse_document(text).map_err(js_error)?;
     to_js(&result)
 }

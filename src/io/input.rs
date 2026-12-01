@@ -33,24 +33,29 @@ pub fn parse_document_str(contents: &str, format: DocumentFormat) -> Result<Valu
 /// enabled formats. This is useful for ergonomic APIs that accept either a
 /// `serde_json::Value` or raw inline text without an explicit format hint.
 pub fn parse_document_auto(contents: &str) -> Result<Value> {
-    let preferred = DocumentFormat::default();
-    match parse_document_str(contents, preferred) {
-        Ok(value) => Ok(value),
-        Err(primary) => {
-            for candidate in DocumentFormat::available_formats() {
-                if candidate == preferred {
-                    continue;
-                }
-                if let Ok(value) = parse_document_str(contents, candidate) {
-                    return Ok(value);
-                }
-            }
-            Err(anyhow::anyhow!(
-                "failed to parse inline document: tried {} (first error: {primary})",
-                DocumentFormat::format_list()
-            ))
+    parse_document_any(contents, DocumentFormat::default())
+        .map(|(value, _)| value)
+        .context("failed to parse inline document")
+}
+
+/// Try the preferred format first, then the other enabled formats. If all fail,
+/// retain the preferred format's diagnostic, including its source location.
+pub fn parse_document_any(
+    contents: &str,
+    preferred: DocumentFormat,
+) -> Result<(Value, DocumentFormat)> {
+    let primary = match parse_document_str(contents, preferred) {
+        Ok(value) => return Ok((value, preferred)),
+        Err(error) => error,
+    };
+    for format in DocumentFormat::available_formats() {
+        if format != preferred
+            && let Ok(value) = parse_document_str(contents, format)
+        {
+            return Ok((value, format));
         }
     }
+    Err(primary).with_context(|| format!("tried {}", DocumentFormat::format_list()))
 }
 
 /// Convert structured data into a JSON Schema with inferred defaults.
