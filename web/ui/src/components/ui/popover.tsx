@@ -138,10 +138,7 @@ export function PopoverContent({
   // Re-measure while open: the trigger can move under a scroll or a resize, and
   // a stale anchor would leave the panel floating over unrelated content.
   React.useLayoutEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return;
-    }
+    if (!open) return;
 
     const place = () => {
       const trigger = triggerRef.current;
@@ -205,7 +202,10 @@ export function PopoverContent({
     };
   }, [open, setOpen, triggerRef]);
 
-  if (!open) return null;
+  if (!open) {
+    if (position !== null) setPosition(null);
+    return null;
+  }
 
   return createPortal(
     <div

@@ -60,34 +60,31 @@ export function ColorPicker(
   // Hue is kept locally: a fully desaturated colour is grey, and grey has no
   // hue to recover, so re-deriving it from the value would snap the handle back
   // to red the moment someone dragged saturation to zero.
-  const [hsv, setHsv] = React.useState<Hsv>(
-    () => hexToHsv(value) ?? { h: 0, s: 0, v: 0 },
-  );
+  const [selection, setSelection] = React.useState<{
+    observed: string;
+    emitted?: string;
+    hsv: Hsv;
+  }>(() => ({
+    observed: value,
+    hsv: hexToHsv(value) ?? { h: 0, s: 0, v: 0 },
+  }));
+  const { hsv } = selection;
+  if (value !== selection.observed) {
+    // An echoed drag keeps its hue even at zero saturation. An external edit
+    // supplies its own colour.
+    setSelection({
+      observed: value,
+      hsv: value === selection.emitted ? hsv : hexToHsv(value) ?? hsv,
+    });
+  }
 
   // `null` means "showing the committed value"; a string means the user is
   // mid-edit and their text is authoritative, even while it is still invalid.
   const [draft, setDraft] = React.useState<string | null>(null);
   const shown = draft ?? value;
 
-  // The last value this component handed to the parent. Used to tell our own
-  // value coming back from an edit made elsewhere.
-  const emitted = React.useRef<string | null>(null);
-
-  React.useEffect(() => {
-    // Ignore the echo of our own commit. Without this the effect would fire on
-    // the render *before* the parent has applied the change, read the stale
-    // prop, and reset the hue to whatever that old colour had — so dragging
-    // saturation to zero would lose the hue on the way back out.
-    if (value === emitted.current) return;
-    const parsed = hexToHsv(value);
-    if (!parsed) return;
-    setHsv(parsed);
-  }, [value]);
-
-  const commit = (next: Hsv) => {
-    const hex = hsvToHex(next);
-    setHsv(next);
-    emitted.current = hex;
+  const commit = (next: Hsv, hex = hsvToHex(next)) => {
+    setSelection({ observed: value, emitted: hex, hsv: next });
     onChange(hex);
   };
 
@@ -146,9 +143,7 @@ export function ColorPicker(
                 // inside the square, this is the user naming a colour outright,
                 // so there is no hue worth preserving over it.
                 const parsed = hexToHsv(hex);
-                if (parsed) setHsv(parsed);
-                emitted.current = hex;
-                onChange(hex);
+                if (parsed) commit(parsed, hex);
               }}
               onBlur={() => setDraft(null)}
               className="h-8 w-full rounded-md border border-input bg-background pl-6 pr-2 font-mono text-xs uppercase text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"

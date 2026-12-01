@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Textarea } from "../ui/textarea";
 import { DiagramStage, type FigureDescriptor } from "./RichSurface";
 import { useEditorRuntime } from "./EditorRuntime";
@@ -8,6 +8,7 @@ import type { RenderedSvg } from "../../types";
 
 /** How the editor and the preview share the row. */
 type EditorLayout = { mode: "split" | "stacked"; swapped: boolean };
+type Preview = { source: string; svg: RenderedSvg };
 
 const LAYOUT_KEY = "schemaui-mermaid-layout";
 const FOLLOW_DELAY_MS = 300;
@@ -65,19 +66,24 @@ export function MermaidEditorControl({
   const { theme } = useTheme();
   const [layout, setLayout] = useState<EditorLayout>(loadLayout);
   const [follow, setFollow] = useState(true);
-  const [lastGood, setLastGood] = useState<RenderedSvg | null>(null);
+  const [lastGood, setLastGood] = useState<Preview | null>(null);
   const [rendering, setRendering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef(0);
-  const cacheRef = useRef(new Map<string, RenderedSvg>());
-  // The source the current `lastGood` was rendered from: a manual-mode
-  // button compares against this to know the pane is stale, and the
-  // viewer's copy/download must show the source that is actually on screen.
-  const renderedSourceRef = useRef<string | null>(null);
-
   const cacheKey = `${theme}\0${value}`;
-  const cached = useMemo(() => cacheRef.current.get(cacheKey), [cacheKey]);
-  const stale = follow ? false : renderedSourceRef.current !== value;
+  const [cache, setCache] = useState(() => new Map<string, Preview>());
+  const cached = cache.get(cacheKey);
+  const empty = value.trim() === "";
+  const [previousKey, setPreviousKey] = useState(cacheKey);
+  if (previousKey !== cacheKey) {
+    setPreviousKey(cacheKey);
+    if (empty || cached) {
+      setLastGood(empty ? null : cached ?? null);
+      setError(null);
+      setRendering(false);
+    }
+  }
+  const stale = !follow && lastGood?.source !== value;
 
   const render = () => {
     if (!renderContent) return;
@@ -89,9 +95,9 @@ export function MermaidEditorControl({
       if (seq !== seqRef.current) return;
       setRendering(false);
       if ("svg" in result) {
-        cacheRef.current.set(cacheKey, result.svg);
-        renderedSourceRef.current = value;
-        setLastGood(result.svg);
+        const preview = { source: value, svg: result.svg };
+        setCache((current) => new Map(current).set(cacheKey, preview));
+        setLastGood(preview);
         setError(null);
       } else {
         // A parse error keeps the last good diagram on screen — the message
@@ -103,19 +109,8 @@ export function MermaidEditorControl({
 
   useEffect(() => {
     if (!renderContent) return;
-    if (value.trim() === "") {
+    if (empty || cached) {
       seqRef.current++;
-      setRendering(false);
-      setError(null);
-      setLastGood(null);
-      renderedSourceRef.current = null;
-      return;
-    }
-    if (cached) {
-      renderedSourceRef.current = value;
-      setLastGood(cached);
-      setError(null);
-      setRendering(false);
       return;
     }
     if (!follow) return;
@@ -124,7 +119,7 @@ export function MermaidEditorControl({
     // `render` closes over the current value/theme; the timer is the only
     // path that needs re-arming.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderContent, value, theme, cacheKey, cached, follow]);
+  }, [renderContent, value, theme, cacheKey, cached, empty, follow]);
 
   const updateLayout = (next: Partial<EditorLayout>) => {
     setLayout((current) => {
@@ -160,12 +155,11 @@ export function MermaidEditorControl({
       className="h-56 resize-none font-mono text-xs sm:h-64"
     />
   );
-  const previewSource = renderedSourceRef.current ?? value;
   const previewFigure: FigureDescriptor | undefined = lastGood
     ? {
-      svg: lastGood,
+      svg: lastGood.svg,
       title: t("Mermaid preview"),
-      content: { type: "mermaid", source: previewSource },
+      content: { type: "mermaid", source: lastGood.source },
     }
     : undefined;
   const previewPane = (
@@ -173,7 +167,7 @@ export function MermaidEditorControl({
       {lastGood
         ? (
           <DiagramStage
-            svg={lastGood}
+            svg={lastGood.svg}
             label={t("Mermaid preview")}
             fit="fill"
             className="h-full w-full"
