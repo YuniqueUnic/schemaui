@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "../../constants/astDefaults";
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { FieldRenderer } from "./FieldRenderer";
@@ -21,19 +22,20 @@ const ASSETS = {
 
 function enumField(): FieldNode {
   return {
+    ...nodeDefaults,
     pointer: "/architecture",
     title: "Reference architecture",
     description: null,
     required: false,
     default_value: null,
     kind: {
-      type: "field",
+      ...fieldDefaults,
       scalar: "string",
       enum_options: ["Monolith", "Service mesh"],
       enum_values: ["monolith", "mesh"],
       enum_details: [
-        { label: "Monolith", content: monolithFigure },
-        { label: "Service mesh" },
+        { label: "Monolith", description: null, content: monolithFigure },
+        { label: "Service mesh", description: null, content: null },
       ],
     },
   };

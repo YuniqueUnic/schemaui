@@ -1,5 +1,6 @@
+import { fieldDefaults, nodeDefaults } from "../constants/astDefaults";
 import { describe, expect, it } from "vitest";
-import type { ScalarKind, UiNode, UiNodeKind } from "../types";
+import type { FieldBounds, ScalarKind, UiNode, UiNodeKind } from "../types";
 import {
   defaultControl,
   resolveBounds,
@@ -8,43 +9,49 @@ import {
   trackPercent,
 } from "./control";
 
-/** A field node with only the parts the resolver reads. */
+function fieldBounds(bounds?: Partial<FieldBounds>): FieldBounds | null {
+  return bounds ? { minimum: null, maximum: null, step: null, marks: [], ...bounds } : null;
+}
+
+/** A field node with the overrides the resolver reads. */
 function field(
   scalar: ScalarKind,
   extra: Partial<{
     control: UiNode["control"];
-    bounds: UiNode["bounds"];
+    bounds: Partial<FieldBounds>;
     enumOptions: string[];
     multiline: boolean;
   }> = {},
 ): UiNode {
   const kind: UiNodeKind = {
-    type: "field",
+    ...fieldDefaults,
     scalar,
     enum_options: extra.enumOptions ?? null,
     multiline: extra.multiline ?? false,
   };
   return {
+    ...nodeDefaults,
     pointer: "/field",
     required: false,
     control: extra.control ?? null,
-    bounds: extra.bounds ?? null,
+    bounds: fieldBounds(extra.bounds),
     kind,
   };
 }
 
 /** A two-number array node, the shape `range` requires. */
 function pair(
-  extra: Partial<{ control: UiNode["control"]; bounds: UiNode["bounds"] }> = {},
+  extra: Partial<{ control: UiNode["control"]; bounds: Partial<FieldBounds> }> = {},
 ): UiNode {
   return {
+    ...nodeDefaults,
     pointer: "/window",
     required: false,
     control: extra.control ?? null,
-    bounds: extra.bounds ?? null,
+    bounds: fieldBounds(extra.bounds),
     kind: {
       type: "array",
-      item: { type: "field", scalar: "number" },
+      item: { ...fieldDefaults, scalar: "number" },
       min_items: 2,
       max_items: 2,
     },
@@ -152,13 +159,14 @@ describe("resolveControl", () => {
 
   it("does not offer a range for an array that is not a pair", () => {
     const triple: UiNode = {
+      ...nodeDefaults,
       pointer: "/window",
       required: false,
       control: "range",
       bounds: bounded,
       kind: {
         type: "array",
-        item: { type: "field", scalar: "number" },
+        item: { ...fieldDefaults, scalar: "number" },
         min_items: 3,
         max_items: 3,
       },
@@ -196,7 +204,7 @@ describe("resolveBounds", () => {
       ...pair({ bounds: { minimum: 0, maximum: 24, step: null, marks: [] } }),
       kind: {
         type: "array",
-        item: { type: "field", scalar: "integer" },
+        item: { ...fieldDefaults, scalar: "integer" },
         min_items: 2,
         max_items: 2,
       },

@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "../../constants/astDefaults";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -7,7 +8,7 @@ import type { EnumFieldKind } from "../../utils/typeHelpers";
 import { MultiSelectRenderer } from "./MultiSelectRenderer";
 
 const itemKind: EnumFieldKind = {
-  type: "field",
+  ...fieldDefaults,
   scalar: "string",
   enum_options: ["坐骑", "空翻", "地形"],
   enum_values: ["坐骑", "空翻", "地形"],
@@ -16,9 +17,10 @@ const itemKind: EnumFieldKind = {
 };
 
 const node: UiNode & { kind: Extract<UiNodeKind, { type: "array" }> } = {
+  ...nodeDefaults,
   pointer: "/signature",
   required: false,
-  kind: { type: "array", item: itemKind },
+  kind: { max_items: null, min_items: null, type: "array", item: itemKind },
 };
 
 function Harness({ initial }: { initial: JsonValue }) {

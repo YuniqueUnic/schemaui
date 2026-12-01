@@ -1,8 +1,12 @@
 import type {
   JsonValue,
   PreviewResponse,
+  RenderContentResult as RenderedContent,
+  RenderResult,
+  SessionBuild,
   SessionResponse,
   ValidationResponse,
+  ValidationResult,
 } from "../types";
 import type {
   RenderContentInput,
@@ -12,15 +16,14 @@ import type {
 
 /**
  * `renderRich` only exists in wasm packages built with the `mermaid`
- * feature, so it is absent from the checked-in package types. Optional on
- * purpose: its presence is the Playground's content_render capability.
+ * feature. The Playground checks for its presence before advertising live previews.
  */
-type WasmWithRenderRich = typeof import("@schemaui/wasm") & {
+type WasmWithRenderRich = Omit<typeof import("@schemaui/wasm"), "renderRich"> & {
   renderRich?: (
     kind: string,
     source: string,
     theme: string,
-  ) => Promise<RenderContentResult>;
+  ) => RenderedContent;
 };
 
 /**
@@ -69,13 +72,7 @@ export function createWasmTransport(
 
     async bootstrap(): Promise<SessionResponse> {
       const wasm = (await loadWasm()) as WasmWithRenderRich;
-      const built = wasm.buildUiAst(schema, defaults) as {
-        ui_ast: SessionResponse["ui_ast"];
-        layout: SessionResponse["layout"];
-        rich?: SessionResponse["rich"];
-        data: JsonValue;
-        formats: string[];
-      };
+      const built = wasm.buildUiAst(schema, defaults) as SessionBuild;
       return {
         api_version: "wasm-local",
         // Advertise exactly what this wasm package can do: `renderRich` only
@@ -86,7 +83,7 @@ export function createWasmTransport(
         description: null,
         ui_ast: built.ui_ast,
         layout: built.layout,
-        rich: built.rich ?? null,
+        ...(built.rich && { rich: built.rich }),
         data: built.data,
         formats: built.formats,
         expires_in_ms: null,
@@ -96,7 +93,7 @@ export function createWasmTransport(
 
     async validate(data: JsonValue): Promise<ValidationResponse> {
       const wasm = await loadWasm();
-      return wasm.validate(schema, data) as ValidationResponse;
+      return wasm.validate(schema, data) as ValidationResult;
     },
 
     async preview(
@@ -105,7 +102,7 @@ export function createWasmTransport(
       pretty: boolean,
     ): Promise<PreviewResponse> {
       const wasm = await loadWasm();
-      return wasm.render(data, format, pretty) as PreviewResponse;
+      return wasm.render(data, format, pretty) as RenderResult;
     },
 
     async renderContent(
@@ -120,7 +117,7 @@ export function createWasmTransport(
         };
       }
       try {
-        return (await wasm.renderRich(input.kind, input.source, input.theme)) as RenderContentResult;
+        return wasm.renderRich(input.kind, input.source, input.theme);
       } catch (err) {
         return {
           error: {

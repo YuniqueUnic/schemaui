@@ -1,3 +1,4 @@
+import { nodeDefaults } from "../constants/astDefaults";
 import type { UiNode, UiNodeKind } from "../types";
 import { joinPointer, splitPointer } from "./jsonPointer";
 import { materializeCompositeKind } from "./schemaToUiKind";
@@ -88,6 +89,7 @@ function findArrayEntryNodeInTree(
 
 function createArrayEntryNode(node: ArrayNode, index: number): UiNode {
   return {
+    ...nodeDefaults,
     pointer: `${node.pointer}/${index}`,
     title: node.title
       ? `${node.title} entry ${index + 1}`

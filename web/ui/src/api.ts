@@ -1,8 +1,12 @@
 import type {
+  ExitRequest,
   ExitResponse,
   JsonValue,
+  PreviewRequest,
   PreviewResponse,
+  SaveRequest,
   SessionResponse,
+  ValidateRequest,
   ValidationResponse,
 } from "./types";
 import type { RenderContentInput, RenderContentResult } from "./transport/types";
@@ -42,7 +46,7 @@ export function fetchSession(): Promise<SessionResponse> {
 export function validateData(data: JsonValue): Promise<ValidationResponse> {
   return request<ValidationResponse>("/api/v1/validate", {
     method: "POST",
-    json: { data },
+    json: { data } satisfies ValidateRequest,
   });
 }
 
@@ -53,7 +57,7 @@ export function renderPreview(
 ): Promise<PreviewResponse> {
   return request<PreviewResponse>("/api/v1/preview", {
     method: "POST",
-    json: { data, format, pretty },
+    json: { data, format, pretty } satisfies PreviewRequest,
   });
 }
 
@@ -61,14 +65,14 @@ export function renderPreview(
 export function persistData(data: JsonValue) {
   return request("/api/v1/save", {
     method: "POST",
-    json: { data },
+    json: { data } satisfies SaveRequest,
   });
 }
 
 export function exitSession(data: JsonValue, commit: boolean) {
   return request<ExitResponse>("/api/v1/exit", {
     method: "POST",
-    json: { data, commit },
+    json: { data, commit } satisfies ExitRequest,
   });
 }
 

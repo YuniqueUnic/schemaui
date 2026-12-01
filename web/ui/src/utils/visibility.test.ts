@@ -1,18 +1,21 @@
+import { fieldDefaults, nodeDefaults } from "../constants/astDefaults";
 import { describe, expect, it } from "vitest";
 import type { UiAst, UiNode, VisibleWhen } from "../types";
 import { pruneHiddenNodes } from "./visibility";
 
 function field(pointer: string, visibleWhen?: VisibleWhen): UiNode {
   return {
+    ...nodeDefaults,
     pointer,
     required: false,
     visible_when: visibleWhen ?? null,
-    kind: { type: "field", scalar: "string" },
+    kind: { ...fieldDefaults, scalar: "string" },
   };
 }
 
 function section(pointer: string, children: UiNode[]): UiNode {
   return {
+    ...nodeDefaults,
     pointer,
     required: false,
     kind: { type: "object", children, required: [] },

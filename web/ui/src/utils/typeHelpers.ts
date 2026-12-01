@@ -22,7 +22,7 @@ export type EnumFieldKind = Extract<UiNodeKind, { type: "field" }> & {
  * exactly what can be edited in place without a select or an overlay.
  */
 export type InlineFieldKind = Extract<UiNodeKind, { type: "field" }> & {
-  enum_options?: null;
+  enum_options: null;
 };
 
 /**

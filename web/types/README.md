@@ -1,23 +1,19 @@
-# SchemaUI Type Bindings
+# Web types
 
-This directory is populated automatically by `ts-rs` during
-`cargo check
---features web` (or any other build that enables the `web`
-feature). Each Rust data structure that powers the HTTP API and blueprint
-metadata emits a matching TypeScript file here, e.g. `WebBlueprint.ts`,
-`SessionResponse.ts`, etc.
+This directory contains the TypeScript declarations shared by the embedded Web
+UI, the Playground and the Rust HTTP and WebAssembly backends. The declarations
+and their documentation come from the Rust types. Edit the Rust definition or
+its `#[ts(...)]` attributes, then regenerate from the repository root:
 
-Usage tips:
+```sh
+just web-types
+```
 
-1. **In the bundled SPA** – import through the alias
-   `@schemaui/types/<TypeName>` (see `web/ui/src/types.ts`). Vite is configured
-   to resolve this alias and the TypeScript configs point to the same location.
-2. **For custom frontends** – add `web/types` to your project (e.g. via a git
-   submodule or a vendored copy) and reference the exact same files so your UI
-   always stays in sync with the Rust backend.
-3. **Regeneration** – run `cargo test -p schemaui --lib --features web` whenever
-   you modify the Rust models. The generated tests created by the
-   `#[ts(export)]` attributes will refresh this directory.
+The recipe runs the ts-rs export tests with all features, including `web-types`.
+Cargo sets the export directory in `.cargo/config.toml`. Each type has its own
+module, including `serde_json/JsonValue.ts` for arbitrary JSON. The UI
+re-exports the types it uses through `web/ui/src/types.ts`.
 
-> Note: the files themselves are committed so that `npm run build` has immediate
-> access to the bindings even before Cargo recompiles the crate.
+Commit the generated declarations with their Rust changes. CI regenerates into
+an empty directory and compares the two trees to catch changed, obsolete and
+untracked files.

@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "./constants/astDefaults";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -45,6 +46,7 @@ const session: SessionResponse = {
   ui_ast: {
     roots: [
       {
+        ...nodeDefaults,
         pointer: "/complexComposite",
         title: "10. Wrong Root Title",
         description: "Wrong root description",
@@ -54,6 +56,7 @@ const session: SessionResponse = {
           type: "object",
           children: [
             {
+              ...nodeDefaults,
               pointer: "/complexComposite/config",
               title: "complexComposite",
               description: null,
@@ -72,7 +75,7 @@ const session: SessionResponse = {
                     node: {
                       type: "array",
                       item: {
-                        type: "field",
+                        ...fieldDefaults,
                         scalar: "string",
                         enum_options: null,
                         enum_values: null,
@@ -95,19 +98,21 @@ const session: SessionResponse = {
                       type: "object",
                       children: [
                         {
+                          ...nodeDefaults,
                           pointer: "/mode",
                           title: null,
                           description: null,
                           required: false,
                           default_value: "basic",
                           kind: {
-                            type: "field",
+                            ...fieldDefaults,
                             scalar: "string",
                             enum_options: ["basic", "advanced"],
                             enum_values: ["basic", "advanced"],
                           },
                         },
                         {
+                          ...nodeDefaults,
                           pointer: "/settings",
                           title: null,
                           description: null,
@@ -117,26 +122,28 @@ const session: SessionResponse = {
                             type: "object",
                             children: [
                               {
+                                ...nodeDefaults,
                                 pointer: "/timeout",
                                 title: null,
                                 description: null,
                                 required: false,
                                 default_value: 0,
                                 kind: {
-                                  type: "field",
+                                  ...fieldDefaults,
                                   scalar: "integer",
                                   enum_options: null,
                                   enum_values: null,
                                 },
                               },
                               {
+                                ...nodeDefaults,
                                 pointer: "/retries",
                                 title: null,
                                 description: null,
                                 required: false,
                                 default_value: 0,
                                 kind: {
-                                  type: "field",
+                                  ...fieldDefaults,
                                   scalar: "integer",
                                   enum_options: null,
                                   enum_values: null,
@@ -176,7 +183,7 @@ const session: SessionResponse = {
       },
     ],
   },
-  layout: null,
+  layout: { roots: [] },
 };
 
 /** A field whose visibility is driven by a sibling boolean. */
@@ -189,10 +196,11 @@ const conditionalSession: SessionResponse = {
   data: {},
   formats: ["json"],
   expires_in_ms: null,
-  layout: null,
+  layout: { roots: [] },
   ui_ast: {
     roots: [
       {
+        ...nodeDefaults,
         pointer: "/brief",
         title: "Brief",
         description: null,
@@ -203,19 +211,21 @@ const conditionalSession: SessionResponse = {
           required: [],
           children: [
             {
+              ...nodeDefaults,
               pointer: "/brief/advanced",
               title: "Advanced mode",
               description: null,
               required: false,
               default_value: false,
               kind: {
-                type: "field",
+                ...fieldDefaults,
                 scalar: "boolean",
                 enum_options: null,
                 enum_values: null,
               },
             },
             {
+              ...nodeDefaults,
               pointer: "/brief/notes",
               title: "Advanced notes",
               description: null,
@@ -223,7 +233,7 @@ const conditionalSession: SessionResponse = {
               default_value: "",
               visible_when: { field: "advanced", op: "equals", value: true },
               kind: {
-                type: "field",
+                ...fieldDefaults,
                 scalar: "string",
                 enum_options: null,
                 enum_values: null,
@@ -245,17 +255,18 @@ const multilineSession: SessionResponse = {
   data: {},
   formats: ["json"],
   expires_in_ms: null,
-  layout: null,
+  layout: { roots: [] },
   ui_ast: {
     roots: [
       {
+        ...nodeDefaults,
         pointer: "/notes",
         title: "Notes",
         description: null,
         required: false,
         default_value: "line one\nline two",
         kind: {
-          type: "field",
+          ...fieldDefaults,
           scalar: "string",
           enum_options: null,
           enum_values: null,
@@ -280,10 +291,11 @@ const sectionedSession: SessionResponse = {
   data: {},
   formats: ["json"],
   expires_in_ms: null,
-  layout: null,
+  layout: { roots: [] },
   ui_ast: {
     roots: [
       {
+        ...nodeDefaults,
         pointer: "/network",
         title: "Network",
         description: null,
@@ -294,13 +306,14 @@ const sectionedSession: SessionResponse = {
           required: [],
           children: [
             {
+              ...nodeDefaults,
               pointer: "/network/host",
               title: "Host",
               description: null,
               required: false,
               default_value: "127.0.0.1",
               kind: {
-                type: "field",
+                ...fieldDefaults,
                 scalar: "string",
                 enum_options: null,
                 enum_values: null,
@@ -310,6 +323,7 @@ const sectionedSession: SessionResponse = {
         },
       },
       {
+        ...nodeDefaults,
         pointer: "/basics",
         title: "Basics",
         description: null,
@@ -320,13 +334,14 @@ const sectionedSession: SessionResponse = {
           required: [],
           children: [
             {
+              ...nodeDefaults,
               pointer: "/basics/region",
               title: "Region",
               description: null,
               required: false,
               default_value: "eu",
               kind: {
-                type: "field",
+                ...fieldDefaults,
                 scalar: "string",
                 enum_options: null,
                 enum_values: null,
@@ -492,10 +507,11 @@ describe("App web interactions", () => {
       data: {},
       formats: ["json"],
       expires_in_ms: null,
-      layout: null,
+      layout: { roots: [] },
       ui_ast: {
         roots: [
           {
+            ...nodeDefaults,
             pointer: "/Foobar",
             title: "Foobar Title",
             description: "Foobar description",
@@ -506,13 +522,14 @@ describe("App web interactions", () => {
               required: [],
               children: [
                 {
+                  ...nodeDefaults,
                   pointer: "/Foobar/comment",
                   title: "Comment title",
                   description: "Comment description",
                   required: false,
                   default_value: "",
                   kind: {
-                    type: "field",
+                    ...fieldDefaults,
                     scalar: "string",
                     enum_options: null,
                     enum_values: null,
@@ -724,6 +741,7 @@ describe("App web interactions", () => {
       ui_ast: {
         roots: [
           {
+            ...nodeDefaults,
             pointer: "/unionPolicy",
             title: "1. Unknown & InvalidKnown Handling",
             description: "Select how unknown union variants are handled.",
@@ -735,20 +753,21 @@ describe("App web interactions", () => {
             default_value: "preserve",
             control: "radio",
             kind: {
-              type: "field",
+              ...fieldDefaults,
               scalar: "string",
               enum_options: ["Preserve unknown, reject invalid", "Reject all"],
               enum_values: ["preserve", "reject"],
             },
           },
           {
+            ...nodeDefaults,
             pointer: "/fallbackMode",
             title: "2. Fallback Mode",
             description: "Secondary question so section tabs are shown.",
             required: true,
             default_value: "strict",
             kind: {
-              type: "field",
+              ...fieldDefaults,
               scalar: "string",
               enum_options: ["strict", "lenient"],
               enum_values: ["strict", "lenient"],

@@ -1,4 +1,6 @@
+import { fieldDefaults, nodeDefaults } from "../constants/astDefaults";
 import type {
+  CompositeMode,
   JsonValue,
   ScalarKind,
   UiNode,
@@ -109,32 +111,9 @@ function buildNodeFromResolvedSchema(
 ): UiNode {
   const normalized = mergeAllOf(schema, context);
 
-  if (Array.isArray(normalized.oneOf) && normalized.oneOf.length > 0) {
-    const kind = buildCompositeKind(normalized.oneOf, "one_of", context);
-    return {
-      pointer,
-      title: readString(normalized.title),
-      description: readString(normalized.description),
-      required,
-      default_value: schemaDefaultOrConst(normalized),
-      kind,
-    };
-  }
-
-  if (Array.isArray(normalized.anyOf) && normalized.anyOf.length > 0) {
-    const kind = buildCompositeKind(normalized.anyOf, "any_of", context);
-    return {
-      pointer,
-      title: readString(normalized.title),
-      description: readString(normalized.description),
-      required,
-      default_value: schemaDefaultOrConst(normalized),
-      kind,
-    };
-  }
-
   const kind = visitKind(normalized, context);
   return {
+    ...nodeDefaults,
     pointer,
     title: readString(normalized.title),
     description: readString(normalized.description),
@@ -222,7 +201,7 @@ function visitArrayItemKind(schema: JsonSchema, context: BuildContext): UiNodeKi
 
 function buildCompositeKind(
   schemas: JsonValue[],
-  mode: "one_of" | "any_of",
+  mode: CompositeMode,
   context: BuildContext,
 ): UiNodeKind {
   return {
@@ -298,6 +277,7 @@ function recursiveBoundaryNode(
 ): UiNode {
   const kind = recursiveBoundaryKind(schema);
   return {
+    ...nodeDefaults,
     pointer,
     title: readString(schema.title),
     description: readString(schema.description),
@@ -336,7 +316,7 @@ function detectScalarKind(schema: JsonSchema): UiNodeKind {
   const enumValues = readJsonArray(schema.enum);
   if (enumValues.length > 0) {
     return {
-      type: "field",
+      ...fieldDefaults,
       scalar: inferEnumScalar(enumValues),
       enum_options: enumValues.map(enumLabel),
       enum_values: enumValues,
@@ -346,7 +326,7 @@ function detectScalarKind(schema: JsonSchema): UiNodeKind {
 
   if (schema.const !== undefined) {
     return {
-      type: "field",
+      ...fieldDefaults,
       scalar: inferEnumScalar([schema.const]),
       enum_options: [enumLabel(schema.const)],
       enum_values: [schema.const],
@@ -356,7 +336,7 @@ function detectScalarKind(schema: JsonSchema): UiNodeKind {
 
   if (normalizeType(schema.type) === "null") {
     return {
-      type: "field",
+      ...fieldDefaults,
       scalar: "string",
       enum_options: ["null"],
       enum_values: [null],
@@ -365,7 +345,7 @@ function detectScalarKind(schema: JsonSchema): UiNodeKind {
   }
 
   return {
-    type: "field",
+    ...fieldDefaults,
     scalar: normalizeScalarKind(schema),
     enum_options: null,
     enum_values: null,
@@ -392,14 +372,14 @@ function normalizeScalarKind(schema: JsonSchema): ScalarKind {
   }
 }
 
-function schemaDefaultOrConst(schema: JsonSchema): JsonValue | undefined {
+function schemaDefaultOrConst(schema: JsonSchema): JsonValue {
   if (schema.default !== undefined) {
     return clone(schema.default);
   }
   if (schema.const !== undefined) {
     return clone(schema.const);
   }
-  return undefined;
+  return null;
 }
 
 function resolveSchema(
@@ -555,12 +535,12 @@ function normalizeType(typeValue: JsonValue | undefined): string | undefined {
   return undefined;
 }
 
-function readString(value: JsonValue | undefined): string | null | undefined {
-  return typeof value === "string" ? value : undefined;
+function readString(value: JsonValue | undefined): string | null {
+  return typeof value === "string" ? value : null;
 }
 
-function readNumber(value: JsonValue | undefined): number | null | undefined {
-  return typeof value === "number" ? value : undefined;
+function readNumber(value: JsonValue | undefined): number | null {
+  return typeof value === "number" ? value : null;
 }
 
 function readStringArray(value: JsonValue | undefined): string[] {

@@ -1,3 +1,4 @@
+import { nodeDefaults } from "../../constants/astDefaults";
 import { useMemo, useState } from "react";
 import type { JsonValue, UiNode } from "../../types";
 import { defaultForKind } from "../../ui-ast";
@@ -50,6 +51,7 @@ export function KeyValueRenderer({
   const keyKind = buildKindFromSchema(template.key_schema);
 
   const entryNodeFor = (entryIndex: number): UiNode => ({
+    ...nodeDefaults,
     pointer: `${node.pointer}/${entryIndex}`,
     title: node.title
       ? t("{title} entry {count}", { title: node.title, count: entryIndex + 1 })
@@ -62,6 +64,7 @@ export function KeyValueRenderer({
       required: ["key"],
       children: [
         {
+          ...nodeDefaults,
           pointer: "/key",
           title: template.key_title,
           description: template.key_description,
@@ -70,6 +73,7 @@ export function KeyValueRenderer({
           kind: keyKind,
         },
         {
+          ...nodeDefaults,
           pointer: "/value",
           title: template.value_title,
           description: template.value_description,

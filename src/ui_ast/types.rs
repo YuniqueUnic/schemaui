@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/ui-ast.ts"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub struct UiAst {
     pub roots: Vec<UiNode>,
 }
@@ -18,7 +18,6 @@ pub struct UiNode {
     pub title: Option<String>,
     pub description: Option<String>,
     pub required: bool,
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown> | null"))]
     pub default_value: Option<Value>,
     pub visible_when: Option<VisibleWhen>,
     /// The control the author asked for, if they asked for one.
@@ -160,7 +159,6 @@ pub struct SliderMark {
 pub struct VisibleWhen {
     pub field: String,
     pub op: VisibleWhenOp,
-    #[cfg_attr(feature = "web-types", ts(type = "unknown"))]
     pub value: Value,
 }
 
@@ -231,7 +229,6 @@ pub enum UiNodeKind {
     Field {
         scalar: ScalarKind,
         enum_options: Option<Vec<String>>,
-        #[cfg_attr(feature = "web-types", ts(type = "unknown[] | null"))]
         enum_values: Option<Vec<Value>>,
         /// Per-option metadata from `x-options`, aligned with `enum_values` by
         /// index. Additive on purpose: `enum_options`/`enum_values` stay the
@@ -243,7 +240,9 @@ pub enum UiNodeKind {
     },
     Array {
         item: Box<UiNodeKind>,
+        #[cfg_attr(feature = "web-types", ts(type = "number | null"))]
         min_items: Option<u64>,
+        #[cfg_attr(feature = "web-types", ts(type = "number | null"))]
         max_items: Option<u64>,
     },
     KeyValue {
@@ -265,18 +264,13 @@ pub enum UiNodeKind {
 pub struct UiKeyValueNode {
     pub key_title: String,
     pub key_description: Option<String>,
-    #[cfg_attr(feature = "web-types", ts(type = "unknown | null"))]
     pub key_default: Option<Value>,
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub key_schema: Value,
     pub value_title: String,
     pub value_description: Option<String>,
-    #[cfg_attr(feature = "web-types", ts(type = "unknown | null"))]
     pub value_default: Option<Value>,
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub value_schema: Value,
     pub value_kind: Box<UiNodeKind>,
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub entry_schema: Value,
 }
 
@@ -306,6 +300,5 @@ pub struct UiVariant {
     pub description: Option<String>,
     pub is_object: bool,
     pub node: UiNodeKind,
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub schema: Value,
 }

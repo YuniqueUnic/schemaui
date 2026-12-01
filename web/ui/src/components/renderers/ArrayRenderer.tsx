@@ -1,3 +1,4 @@
+import { nodeDefaults } from "../../constants/astDefaults";
 import type { JsonValue, UiNode } from "../../types";
 import { defaultForKind } from "../../ui-ast";
 import {
@@ -219,6 +220,7 @@ function ComplexArrayRenderer({
     onSaveEntry: (value: JsonValue) => void,
   ) => {
     const entryNode: UiNode = {
+      ...nodeDefaults,
       pointer: `${node.pointer}/${index}`,
       title: node.title
         ? t("{title} entry {count}", { title: node.title, count: index + 1 })

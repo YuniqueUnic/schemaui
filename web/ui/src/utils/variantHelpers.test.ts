@@ -1,3 +1,4 @@
+import { fieldDefaults } from "../constants/astDefaults";
 import { describe, expect, it } from "vitest";
 import type { JsonValue, UiVariant } from "../types";
 import { determineBestVariant } from "./variantHelpers";
@@ -12,7 +13,7 @@ const listConfigVariant: UiVariant = {
   node: {
     type: "array",
     item: {
-      type: "field",
+      ...fieldDefaults,
       scalar: "string",
       enum_options: null,
       enum_values: null,
@@ -95,7 +96,7 @@ const nullVariant: UiVariant = {
   description: null,
   is_object: false,
   node: {
-    type: "field",
+    ...fieldDefaults,
     scalar: "string",
     enum_options: ["null"],
     enum_values: [null],

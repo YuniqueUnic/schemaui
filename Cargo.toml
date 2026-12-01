@@ -76,7 +76,7 @@ tokio = { version = "1", features = [
   "net",
   "sync",
 ], optional = true }
-ts-rs = { version = "12", optional = true, features = ["serde-compat"] }
+ts-rs = { version = "12", optional = true, features = ["serde-compat", "serde-json-impl"] }
 
 # For serialization formats
 serde_json = { version = "1", features = ["preserve_order"] }

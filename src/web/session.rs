@@ -48,12 +48,15 @@ pub const API_VERSION: &str = "1.0";
 
 /// An optional part of the contract this session actually offers.
 ///
-/// A client reads this instead of probing endpoints: a 404 on a capability it
-/// was never offered is not a useful thing to discover at runtime.
+/// Check the capabilities in the session before using an optional endpoint.
+///
+/// - `theme` serves the session stylesheet at `GET /api/v1/theme.css`.
+/// - `draft` lets `POST /api/v1/save` save a draft that outlives the process.
+/// - `content_render` serves live Mermaid previews at `POST /api/v1/render`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub enum Capability {
     /// `GET /api/v1/theme.css` is served, and the frontend should link it.
     Theme,
@@ -537,29 +540,31 @@ struct SharedState {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub struct SessionResponse {
-    /// The contract revision this payload follows. See [`API_VERSION`].
+    /// The contract revision this payload follows, for example `1.0`. See [`API_VERSION`].
     pub api_version: String,
     /// Optional parts of the contract this session actually offers.
     pub capabilities: Vec<Capability>,
     pub title: Option<String>,
     pub description: Option<String>,
+    /// Editable form tree, including schema-authored controls and content.
     pub ui_ast: UiAst,
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
+    /// Initial JSON document displayed in the form.
     pub data: Value,
     pub formats: Vec<String>,
+    /// Navigation roots and sections for this form.
     pub layout: UiLayout,
-    /// Rendered rich content keyed by content id: the front-end's lookup
-    /// table for every figure and prose block the AST declares. Absent from
-    /// the payload unless the schema declared something — the overwhelmingly
-    /// common case stays exactly as small as it always was.
+    /// Rendered figures and prose keyed by content id. The map is omitted if the
+    /// schema declares no content or the build can render none of its declared
+    /// kinds. Clients can display the source of content missing from the map.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "web-types", ts(optional))]
     pub rich: Option<RichAssets>,
     /// Milliseconds until the session is aborted, or `None` when unbounded.
     /// A duration rather than a timestamp so a client on a skewed clock (a
-    /// phone on the LAN, say) still counts down correctly.
+    /// phone on the LAN, say) still counts down correctly. The client displays
+    /// the countdown because the server stops answering at expiry.
     #[cfg_attr(feature = "web-types", ts(type = "number | null"))]
     pub expires_in_ms: Option<u64>,
     /// Whether `data` came back from a draft rather than from the caller.
@@ -624,15 +629,14 @@ fn default_true() -> bool {
 
 #[derive(Deserialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(crate) struct ValidateRequest {
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub data: Value,
 }
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(crate) struct ValidationResponse {
     pub ok: bool,
     pub errors: Vec<FieldError>,
@@ -640,7 +644,7 @@ pub(crate) struct ValidationResponse {
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(crate) struct FieldError {
     pub pointer: String,
     pub message: String,
@@ -665,18 +669,18 @@ async fn post_validate(
 
 #[derive(Deserialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(crate) struct PreviewRequest {
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub data: Value,
     pub format: String,
     #[serde(default = "crate::web::session::default_true")]
+    #[cfg_attr(feature = "web-types", ts(optional = nullable))]
     pub pretty: bool,
 }
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(crate) struct PreviewResponse {
     pub payload: String,
 }
@@ -714,11 +718,14 @@ fn encode_value(
 /// The body of `POST /api/v1/render`.
 #[cfg(feature = "mermaid")]
 #[derive(Deserialize)]
+#[cfg_attr(feature = "web-types", derive(TS), ts(export))]
 pub(crate) struct RenderRequest {
     /// Only `mermaid` is renderable on demand: raw SVG and markdown are
     /// session-authored content, never user-typed values.
+    #[cfg_attr(feature = "web-types", ts(type = "\"mermaid\""))]
     pub kind: String,
     pub source: String,
+    #[cfg_attr(feature = "web-types", ts(type = "\"light\" | \"dark\""))]
     pub theme: String,
 }
 

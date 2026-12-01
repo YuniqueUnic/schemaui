@@ -48,6 +48,20 @@ jobs:
       - name: prek
         uses: j178/prek-action@v2
 
+      - name: Verify generated web types are committed
+        run: |
+          generated=$(mktemp -d)
+          trap 'rm -rf "$generated"' EXIT
+          TS_RS_EXPORT_DIR="$generated" cargo web-types
+          diff -ru --exclude=README.md web/types "$generated"
+          git diff --exit-code -- web/types
+          untracked=$(git ls-files --others --exclude-standard -- web/types)
+          if [ -n "$untracked" ]; then
+            echo "Untracked web types:"
+            echo "$untracked"
+            exit 1
+          fi
+
       - name: Verify generated installation docs are committed
         run: |
           python3 scripts/sync-install-docs.py --check

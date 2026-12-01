@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "../constants/astDefaults";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
@@ -48,6 +49,7 @@ const recursiveTreeSchema = {
 } as const satisfies JsonValue;
 
 const recursiveChildrenNode: UiNode = {
+  ...nodeDefaults,
   pointer: "/recursiveTree/children",
   title: null,
   description: null,
@@ -111,6 +113,7 @@ const objectCellSchema = {
 } as const satisfies JsonValue;
 
 const matrixNode: UiNode = {
+  ...nodeDefaults,
   pointer: "/matrix",
   title: null,
   description: null,
@@ -141,7 +144,7 @@ const matrixNode: UiNode = {
                   description: null,
                   is_object: false,
                   node: {
-                    type: "field",
+                    ...fieldDefaults,
                     scalar: "string",
                     enum_options: ["null"],
                     enum_values: [null],
@@ -154,7 +157,7 @@ const matrixNode: UiNode = {
                   description: null,
                   is_object: false,
                   node: {
-                    type: "field",
+                    ...fieldDefaults,
                     scalar: "boolean",
                     enum_options: null,
                     enum_values: null,
@@ -167,7 +170,7 @@ const matrixNode: UiNode = {
                   description: null,
                   is_object: false,
                   node: {
-                    type: "field",
+                    ...fieldDefaults,
                     scalar: "number",
                     enum_options: null,
                     enum_values: null,
@@ -180,7 +183,7 @@ const matrixNode: UiNode = {
                   description: null,
                   is_object: false,
                   node: {
-                    type: "field",
+                    ...fieldDefaults,
                     scalar: "string",
                     enum_options: null,
                     enum_values: null,
@@ -196,6 +199,7 @@ const matrixNode: UiNode = {
                     type: "object",
                     children: [
                       {
+                        ...nodeDefaults,
                         pointer: "/data",
                         title: null,
                         description: null,
@@ -215,26 +219,28 @@ const matrixNode: UiNode = {
                                 type: "object",
                                 children: [
                                   {
+                                    ...nodeDefaults,
                                     pointer: "/type",
                                     title: null,
                                     description: null,
                                     required: true,
                                     default_value: "point",
                                     kind: {
-                                      type: "field",
+                                      ...fieldDefaults,
                                       scalar: "string",
                                       enum_options: ["point"],
                                       enum_values: ["point"],
                                     },
                                   },
                                   {
+                                    ...nodeDefaults,
                                     pointer: "/value",
                                     title: null,
                                     description: null,
                                     required: true,
                                     default_value: 0,
                                     kind: {
-                                      type: "field",
+                                      ...fieldDefaults,
                                       scalar: "number",
                                       enum_options: null,
                                       enum_values: null,
@@ -254,39 +260,42 @@ const matrixNode: UiNode = {
                                 type: "object",
                                 children: [
                                   {
+                                    ...nodeDefaults,
                                     pointer: "/direction",
                                     title: null,
                                     description: null,
                                     required: true,
                                     default_value: 0,
                                     kind: {
-                                      type: "field",
+                                      ...fieldDefaults,
                                       scalar: "number",
                                       enum_options: null,
                                       enum_values: null,
                                     },
                                   },
                                   {
+                                    ...nodeDefaults,
                                     pointer: "/magnitude",
                                     title: null,
                                     description: null,
                                     required: true,
                                     default_value: 0,
                                     kind: {
-                                      type: "field",
+                                      ...fieldDefaults,
                                       scalar: "number",
                                       enum_options: null,
                                       enum_values: null,
                                     },
                                   },
                                   {
+                                    ...nodeDefaults,
                                     pointer: "/type",
                                     title: null,
                                     description: null,
                                     required: true,
                                     default_value: "vector",
                                     kind: {
-                                      type: "field",
+                                      ...fieldDefaults,
                                       scalar: "string",
                                       enum_options: ["vector"],
                                       enum_values: ["vector"],
@@ -301,26 +310,28 @@ const matrixNode: UiNode = {
                         },
                       },
                       {
+                        ...nodeDefaults,
                         pointer: "/x",
                         title: null,
                         description: null,
                         required: true,
                         default_value: 0,
                         kind: {
-                          type: "field",
+                          ...fieldDefaults,
                           scalar: "number",
                           enum_options: null,
                           enum_values: null,
                         },
                       },
                       {
+                        ...nodeDefaults,
                         pointer: "/y",
                         title: null,
                         description: null,
                         required: true,
                         default_value: 0,
                         kind: {
-                          type: "field",
+                          ...fieldDefaults,
                           scalar: "number",
                           enum_options: null,
                           enum_values: null,
@@ -357,6 +368,7 @@ const matrixNode: UiNode = {
 };
 
 const arrayOfAnyOfNode: UiNode = {
+  ...nodeDefaults,
   pointer: "/arrayOfAnyOf",
   title: "5. Array of anyOf items",
   description: null,
@@ -375,7 +387,7 @@ const arrayOfAnyOfNode: UiNode = {
           description: null,
           is_object: false,
           node: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "string",
             enum_options: null,
             enum_values: null,
@@ -391,7 +403,7 @@ const arrayOfAnyOfNode: UiNode = {
           description: null,
           is_object: false,
           node: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "number",
             enum_options: null,
             enum_values: null,
@@ -410,26 +422,28 @@ const arrayOfAnyOfNode: UiNode = {
             type: "object",
             children: [
               {
+                ...nodeDefaults,
                 pointer: "/id",
                 title: null,
                 description: null,
                 required: true,
                 default_value: "",
                 kind: {
-                  type: "field",
+                  ...fieldDefaults,
                   scalar: "string",
                   enum_options: null,
                   enum_values: null,
                 },
               },
               {
+                ...nodeDefaults,
                 pointer: "/value",
                 title: null,
                 description: null,
                 required: false,
                 default_value: 0,
                 kind: {
-                  type: "field",
+                  ...fieldDefaults,
                   scalar: "number",
                   enum_options: null,
                   enum_values: null,
@@ -456,6 +470,7 @@ const arrayOfAnyOfNode: UiNode = {
 };
 
 const complexCompositeConfigNode: UiNode = {
+  ...nodeDefaults,
   pointer: "/complexComposite/config",
   title: "complexComposite",
   description: null,
@@ -474,7 +489,7 @@ const complexCompositeConfigNode: UiNode = {
         node: {
           type: "array",
           item: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "string",
             enum_options: null,
             enum_values: null,
@@ -499,19 +514,21 @@ const complexCompositeConfigNode: UiNode = {
           type: "object",
           children: [
             {
+              ...nodeDefaults,
               pointer: "/mode",
               title: null,
               description: null,
               required: false,
               default_value: "basic",
               kind: {
-                type: "field",
+                ...fieldDefaults,
                 scalar: "string",
                 enum_options: ["basic", "advanced"],
                 enum_values: ["basic", "advanced"],
               },
             },
             {
+              ...nodeDefaults,
               pointer: "/settings",
               title: null,
               description: null,
@@ -521,26 +538,28 @@ const complexCompositeConfigNode: UiNode = {
                 type: "object",
                 children: [
                   {
+                    ...nodeDefaults,
                     pointer: "/timeout",
                     title: null,
                     description: null,
                     required: false,
                     default_value: 0,
                     kind: {
-                      type: "field",
+                      ...fieldDefaults,
                       scalar: "integer",
                       enum_options: null,
                       enum_values: null,
                     },
                   },
                   {
+                    ...nodeDefaults,
                     pointer: "/retries",
                     title: null,
                     description: null,
                     required: false,
                     default_value: 0,
                     kind: {
-                      type: "field",
+                      ...fieldDefaults,
                       scalar: "integer",
                       enum_options: null,
                       enum_values: null,
@@ -576,6 +595,7 @@ const complexCompositeConfigNode: UiNode = {
 };
 
 const speedtestCompositeNode: UiNode = {
+  ...nodeDefaults,
   pointer: "/multipath/speedtest",
   title: "Speedtest configuration",
   description: null,
@@ -622,7 +642,7 @@ const speedtestCompositeNode: UiNode = {
         description: null,
         is_object: false,
         node: {
-          type: "field",
+          ...fieldDefaults,
           scalar: "string",
           enum_options: ["null"],
           enum_values: [null],
@@ -635,6 +655,7 @@ const speedtestCompositeNode: UiNode = {
 };
 
 const dnsHostsNode: UiNode = {
+  ...nodeDefaults,
   pointer: "/dns/hosts",
   title: "hosts",
   description: "www.google.com: 8.8.8.8",
@@ -658,7 +679,7 @@ const dnsHostsNode: UiNode = {
         format: "ip",
       },
       value_kind: {
-        type: "field",
+        ...fieldDefaults,
         scalar: "string",
         enum_options: null,
         enum_values: null,
@@ -899,7 +920,7 @@ describe("NodeRenderer web overlay flows", () => {
           ...dnsHostsNode.kind.template,
           value_default: "fallback",
           value_kind: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "string",
             enum_options: ["null", "fallback"],
             enum_values: [null, "fallback"],
