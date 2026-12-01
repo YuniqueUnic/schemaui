@@ -43,6 +43,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+
+
+## [0.17.1](https://github.com/YuniqueUnic/schemaui/compare/schemaui-v0.17.0...schemaui-v0.17.1) - 2026-12-01
+
+
+
+
+
+
+### Bug Fixes
+
+- **web:** return focus to the control that opened an overlay([#226](https://github.com/YuniqueUnic/schemaui/pull/226), @YuniqueUnic)
+
+
+
+
+
+
+### Refactors
+
+- **draft:** close the staging file at the end of its scope([#225](https://github.com/YuniqueUnic/schemaui/pull/225), @YuniqueUnic)
+
+- **web:** generate every shared TypeScript type with ts-rs([#225](https://github.com/YuniqueUnic/schemaui/pull/225), @YuniqueUnic)
+
+
+
+
+
+
+
+
+### Contributors
+
+- @YuniqueUnic
+
+
 ## [0.17.0](https://github.com/YuniqueUnic/schemaui/compare/schemaui-v0.16.3...schemaui-v0.17.0) - 2026-12-01
 
 ### Breaking Changes
