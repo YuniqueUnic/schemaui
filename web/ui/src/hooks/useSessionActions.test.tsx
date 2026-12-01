@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "../constants/astDefaults";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { SessionResponse } from "../types";
@@ -55,13 +56,14 @@ const session: SessionResponse = {
   ui_ast: {
     roots: [
       {
+        ...nodeDefaults,
         pointer: "/field",
         title: "field",
         description: null,
         required: true,
         default_value: "",
         kind: {
-          type: "field",
+          ...fieldDefaults,
           scalar: "string",
           enum_options: null,
           enum_values: null,
@@ -69,7 +71,7 @@ const session: SessionResponse = {
       },
     ],
   },
-  layout: null,
+  layout: { roots: [] },
 };
 
 /** Two forms whose titles differ only in the non-ASCII part. */

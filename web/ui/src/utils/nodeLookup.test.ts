@@ -1,8 +1,10 @@
+import { fieldDefaults, nodeDefaults } from "../constants/astDefaults";
 import { describe, expect, it } from "vitest";
 import type { UiNode } from "../types";
 import { findNodeByPointer, resolveNavigablePointer } from "./nodeLookup";
 
 const arrayOfAnyOfNode: UiNode = {
+  ...nodeDefaults,
   pointer: "/arrayOfAnyOf",
   title: "5. Array of anyOf items",
   description: null,
@@ -21,7 +23,7 @@ const arrayOfAnyOfNode: UiNode = {
           description: null,
           is_object: false,
           node: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "string",
             enum_options: null,
             enum_values: null,
@@ -37,13 +39,14 @@ const arrayOfAnyOfNode: UiNode = {
             type: "object",
             children: [
               {
+                ...nodeDefaults,
                 pointer: "/id",
                 title: null,
                 description: null,
                 required: true,
                 default_value: "",
                 kind: {
-                  type: "field",
+                  ...fieldDefaults,
                   scalar: "string",
                   enum_options: null,
                   enum_values: null,

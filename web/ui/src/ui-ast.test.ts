@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "./constants/astDefaults";
 import { describe, expect, it } from "vitest";
 import type { UiAst, UiVariant } from "./types";
 import { applyUiDefaults, variantDefault } from "./ui-ast";
@@ -5,6 +6,7 @@ import { applyUiDefaults, variantDefault } from "./ui-ast";
 const ast: UiAst = {
   roots: [
     {
+      ...nodeDefaults,
       pointer: "/complexComposite",
       title: "10. Complex Composite",
       description: null,
@@ -14,6 +16,7 @@ const ast: UiAst = {
         type: "object",
         children: [
           {
+            ...nodeDefaults,
             pointer: "/complexComposite/config",
             title: "complexComposite",
             description: null,
@@ -32,7 +35,7 @@ const ast: UiAst = {
                   node: {
                     type: "array",
                     item: {
-                      type: "field",
+                      ...fieldDefaults,
                       scalar: "string",
                       enum_options: null,
                       enum_values: null,
@@ -85,39 +88,42 @@ describe("applyUiDefaults", () => {
     const roundTripAst: UiAst = {
       roots: [
         {
+          ...nodeDefaults,
           pointer: "/requiredHost",
           title: "Host",
           description: null,
           required: true,
           default_value: "localhost",
           kind: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "string",
             enum_options: null,
             enum_values: null,
           },
         },
         {
+          ...nodeDefaults,
           pointer: "/optionalNote",
           title: "Note",
           description: null,
           required: false,
           default_value: "should-not-be-seeded",
           kind: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "string",
             enum_options: null,
             enum_values: null,
           },
         },
         {
+          ...nodeDefaults,
           pointer: "/nullableToken",
           title: "Token",
           description: null,
           required: true,
           default_value: "fallback-token",
           kind: {
-            type: "field",
+            ...fieldDefaults,
             scalar: "string",
             enum_options: null,
             enum_values: null,
@@ -125,6 +131,7 @@ describe("applyUiDefaults", () => {
           },
         },
         {
+          ...nodeDefaults,
           pointer: "/optionalSection",
           title: "Optional Section",
           description: null,
@@ -135,13 +142,14 @@ describe("applyUiDefaults", () => {
             required: ["innerRequired"],
             children: [
               {
+                ...nodeDefaults,
                 pointer: "/optionalSection/innerRequired",
                 title: "Inner Required",
                 description: null,
                 required: true,
                 default_value: "inner-default",
                 kind: {
-                  type: "field",
+                  ...fieldDefaults,
                   scalar: "string",
                   enum_options: null,
                   enum_values: null,

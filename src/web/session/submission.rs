@@ -54,9 +54,8 @@ impl SessionData {
 
 #[derive(Deserialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(super) struct SaveRequest {
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub data: Value,
 }
 
@@ -86,18 +85,18 @@ pub(super) async fn post_save(
 
 #[derive(Deserialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(super) struct ExitRequest {
-    #[cfg_attr(feature = "web-types", ts(type = "Record<string, unknown>"))]
     pub data: Value,
     #[serde(default = "super::default_true")]
+    #[cfg_attr(feature = "web-types", ts(optional = nullable))]
     pub commit: bool,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(super) enum ExitOutcome {
     Completed,
     Cancelled,
@@ -106,7 +105,7 @@ pub(super) enum ExitOutcome {
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(feature = "web-types", ts(export, export_to = "web/types/"))]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub(super) enum ExitResponse {
     Closing { outcome: ExitOutcome },
 }

@@ -1,3 +1,4 @@
+import { nodeDefaults } from "../../constants/astDefaults";
 import type { JsonValue, UiNode, UiVariant } from "../../types";
 import { variantDefault } from "../../ui-ast";
 import {
@@ -156,8 +157,8 @@ function SingleVariantRenderer({
         </p>
         {renderNode(
           {
+            ...nodeDefaults,
             pointer: node.pointer,
-            title: undefined,
             description: activeVariant.description,
             required: false,
             default_value: variantDefault(activeVariant),
@@ -198,6 +199,7 @@ function MultiVariantRenderer({
     variant: UiVariant,
   ) => {
     const entryNode: UiNode = {
+      ...nodeDefaults,
       pointer: `${node.pointer}/${index}`,
       title: variant.title ?? t("Variant {count}", { count: index + 1 }),
       description: variant.description,

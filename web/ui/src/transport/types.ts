@@ -2,24 +2,21 @@ import type {
   ExitOutcome,
   JsonValue,
   PreviewResponse,
-  RenderedSvg,
+  RenderContentResult as RenderedContent,
+  RenderRequest,
   SessionResponse,
   ValidationResponse,
 } from "../types";
 
 /** One on-demand render request. Only Mermaid is renderable this way. */
-export interface RenderContentInput {
-  kind: "mermaid";
-  source: string;
-  theme: "light" | "dark";
-}
+export type RenderContentInput = RenderRequest;
 
 /**
  * Either the rendered SVG, or the renderer's message as data — an author
  * error shown next to the source, not an exception.
  */
 export type RenderContentResult =
-  | { svg: RenderedSvg }
+  | RenderedContent
   | { error: { message: string } };
 
 /**

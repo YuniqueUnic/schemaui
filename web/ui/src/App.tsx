@@ -1,3 +1,4 @@
+import { nodeDefaults } from "./constants/astDefaults";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AppHeader } from "./components/AppHeader";
@@ -137,6 +138,7 @@ export default function App({ transport = httpTransport, onBack }: AppProps = {}
     if (!state.selectedPointer) {
       if (roots.length === 0) return undefined;
       return {
+        ...nodeDefaults,
         pointer: "",
         title: rootLabel,
         description: null,

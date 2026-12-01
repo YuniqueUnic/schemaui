@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "../../constants/astDefaults";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import type { JsonValue, UiNode, VisibleWhen } from "../../types";
@@ -5,10 +6,11 @@ import { ObjectRenderer } from "./ObjectRenderer";
 
 function field(pointer: string, visibleWhen?: VisibleWhen): UiNode {
   return {
+    ...nodeDefaults,
     pointer,
     required: false,
     visible_when: visibleWhen ?? null,
-    kind: { type: "field", scalar: "string" },
+    kind: { ...fieldDefaults, scalar: "string" },
   };
 }
 
@@ -17,6 +19,7 @@ function field(pointer: string, visibleWhen?: VisibleWhen): UiNode {
  * entry owns the value, the node tree is shared by every entry.
  */
 const entry: UiNode = {
+  ...nodeDefaults,
   pointer: "/attachments/0",
   required: false,
   kind: {

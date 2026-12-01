@@ -28,6 +28,10 @@ install-prek:
 test:
     cargo test --workspace -F full
 
+# Regenerate the TypeScript declarations shared by the web clients.
+web-types:
+    cargo web-types
+
 # run the Rust feature-matrix smoke test
 feature-matrix:
     ./scripts/feature-matrix.sh smoke

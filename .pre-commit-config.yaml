@@ -8,7 +8,8 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
-        exclude: "^web/dist/.*"
+        # ts-rs preserves spaces before multiline field comments.
+        exclude: '^web/(dist/.*|types/.*\.ts)$'
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-toml

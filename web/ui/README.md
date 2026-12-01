@@ -23,26 +23,16 @@ toggle.
 pnpm run build:embedded
 ```
 
-This runs `tsc -b` followed by `vite build`, emitting `../dist/index.html`.
-Cargo’s `build.rs` automatically triggers `pnpm run build:embedded` unless
-`SCHEMAUI_WEB_SKIP_BUILD=1`. Set `SCHEMAUI_WEB_FORCE_BUILD=1` to rebuild
-unconditionally.
+This runs `tsc -b` followed by `vite build`, emitting `../dist/index.html`. Run
+this build before compiling the CLI when the embedded UI changes. The Rust
+server embeds the resulting HTML at compile time.
 
 ## Type-safe data contracts
 
-The server layer derives TypeScript bindings via
-[`ts-rs`](https://crates.io/crates/ts-rs). Generated files live in
-`web/types/*.ts` and are addressable inside the SPA (and in third-party
-frontends) through the alias `@schemaui/types/*`. Run
-
-```bash
-cargo test -p schemaui --lib --features web
-```
-
-whenever you modify the Rust data structures to refresh those bindings.
-
-The helper module `src/types.ts` re-exports the generated interfaces while
-replacing `serde_json::Value` with the richer `JsonValue` union the UI expects.
+The Rust HTTP and WebAssembly types generate the bindings in `web/types`. Import
+the types through `src/types.ts` in the SPA. After changing Rust types, run
+`just web-types` at the repository root. See the
+[bindings guide](../types/README.md).
 
 ## Custom frontends
 

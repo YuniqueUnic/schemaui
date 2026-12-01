@@ -33,6 +33,7 @@ use crate::ui_ast::{UiAst, UiLayout, build_ui_ast_bundle};
 /// metadata (`title`, `description`, `api_version`, `capabilities`,
 /// `expires_in_ms`, `draft_restored`) that only make sense for a live session.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "web-types", derive(ts_rs::TS), ts(export))]
 pub struct SessionBuild {
     pub ui_ast: UiAst,
     pub layout: UiLayout,
@@ -45,12 +46,15 @@ pub struct SessionBuild {
 
 /// Mirrors `POST /api/v1/validate`'s response shape exactly.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "web-types", derive(ts_rs::TS), ts(export))]
 pub struct ValidationResult {
     pub ok: bool,
     pub errors: Vec<FieldError>,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "web-types", derive(ts_rs::TS))]
+#[cfg_attr(feature = "web-types", ts(rename = "WasmFieldError"))]
 pub struct FieldError {
     pub pointer: String,
     pub message: String,
@@ -58,6 +62,7 @@ pub struct FieldError {
 
 /// Mirrors `POST /api/v1/preview`'s response shape exactly.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "web-types", derive(ts_rs::TS), ts(export))]
 pub struct RenderResult {
     pub payload: String,
 }
@@ -113,6 +118,7 @@ pub fn render(data: Value, format: &str, pretty: bool) -> Result<RenderResult> {
 /// shape `POST /api/v1/render` answers with.
 #[cfg(feature = "mermaid")]
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "web-types", derive(ts_rs::TS), ts(export))]
 pub struct RenderContentResult {
     pub svg: crate::rich::RenderedSvg,
 }

@@ -1,3 +1,4 @@
+import { fieldDefaults, nodeDefaults } from "../../../constants/astDefaults";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { JsonValue, UiNode } from "../../../types";
@@ -8,6 +9,7 @@ function pairNode(
   bounds: Partial<NonNullable<UiNode["bounds"]>> = {},
 ): UiNode {
   return {
+    ...nodeDefaults,
     pointer: "/window",
     required: false,
     control: "range",
@@ -20,7 +22,7 @@ function pairNode(
     },
     kind: {
       type: "array",
-      item: { type: "field", scalar: "number" },
+      item: { ...fieldDefaults, scalar: "number" },
       min_items: 2,
       max_items: 2,
     },

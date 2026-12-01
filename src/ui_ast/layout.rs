@@ -12,10 +12,7 @@ use super::{UiAst, UiNode, UiNodeKind};
 /// to model all runtime behavior.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "web-types", derive(TS))]
-#[cfg_attr(
-    feature = "web-types",
-    ts(export, export_to = "web/types/ui-layout.ts")
-)]
+#[cfg_attr(feature = "web-types", ts(export))]
 pub struct UiLayout {
     pub roots: Vec<LayoutRoot>,
 }

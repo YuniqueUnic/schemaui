@@ -1,0 +1,5 @@
+[env]
+TS_RS_EXPORT_DIR = { value = "web/types", relative = true }
+
+[alias]
+web-types = "test -p schemaui --lib --all-features --locked export_bindings_"

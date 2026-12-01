@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { RichAsset } from "../../types";
+import type { RichAsset, RichContent, SessionResponse } from "../../types";
 import { richContentId } from "../../lib/richId";
 
 interface RichAssetsContextValue {
@@ -11,7 +11,7 @@ interface RichAssetsContextValue {
    * plain schemas) or the engine lacks the capability. Both mean "fall back
    * to the source", not "error".
    */
-  resolve: (kind: "mermaid" | "svg" | "markdown", source: string) => RichAsset | null;
+  resolve: (kind: RichContent["type"], source: string) => RichAsset | null;
 }
 
 const RichAssetsContext = createContext<RichAssetsContextValue>({
@@ -28,7 +28,7 @@ export function RichAssetsProvider({
   assets,
   children,
 }: {
-  assets?: Record<string, RichAsset> | null;
+  assets?: SessionResponse["rich"] | null;
   children: ReactNode;
 }) {
   const value = useMemo<RichAssetsContextValue>(() => {

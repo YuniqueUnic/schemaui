@@ -1,3 +1,5 @@
+import type { RichContent, RichContentId } from "../types";
+
 /**
  * Content addressing, mirroring `src/rich/id.rs` byte for byte.
  *
@@ -6,7 +8,7 @@
  * in `SessionResponse.rich` without the AST carrying an extra field. Pinned
  * fixtures on both sides lock the two together — change one, change both.
  */
-export function richContentId(kind: "mermaid" | "svg" | "markdown", source: string): string {
+export function richContentId(kind: RichContent["type"], source: string): RichContentId {
   const OFFSET_BASIS = 0xcbf29ce484222325n;
   const PRIME = 0x100000001b3n;
   const MASK = 0xffffffffffffffffn;
