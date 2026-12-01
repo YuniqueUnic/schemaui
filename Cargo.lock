@@ -1889,7 +1889,7 @@ dependencies = [
 
 [[package]]
 name = "schemaui"
-version = "0.16.3"
+version = "0.17.0"
 dependencies = [
  "ammonia",
  "anyhow",
@@ -1917,7 +1917,7 @@ dependencies = [
 
 [[package]]
 name = "schemaui-cli"
-version = "0.9.4"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "schemaui-wasm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",

@@ -1,6 +1,6 @@
 [package]
 name = "schemaui-wasm"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "WebAssembly bindings for the schemaui core pipeline"
 license = "MIT OR Apache-2.0"
@@ -26,7 +26,7 @@ toml = ["schemaui/toml"]
 mermaid = ["schemaui/mermaid"]
 
 [dependencies]
-schemaui = { path = "..", version = "0.16", default-features = false, features = ["wasm"] }
+schemaui = { path = "..", version = "0.17", default-features = false, features = ["wasm"] }
 wasm-bindgen = "0.2"
 serde = "1"
 serde-wasm-bindgen = "0.6"
