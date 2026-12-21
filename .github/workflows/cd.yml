@@ -101,7 +101,7 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm run build:embedded
 
       - name: Install Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
 
       - uses: taiki-e/setup-cross-toolchain-action@v1.44.1
         with:
